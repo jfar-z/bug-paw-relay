@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import mermaidUrl from "mermaid/dist/mermaid.min.js?url";
-import rendererUrl from "./mermaid-frame.js?url&no-inline";
 import { t } from "./locale.js";
 
 type Drawing = { svg: string; width: number; height: number };
@@ -19,9 +17,11 @@ function acquireFrame() {
     const ready = new Promise<void>((resolve) => {
       element.onload = () => resolve();
     });
-    const scripts = [mermaidUrl, rendererUrl].map(
-      (url) => new URL(url, location.href).href,
-    );
+    // 构建时定位随包资源，只有浏览器实际绘图时才读取脚本。
+    const scripts = [
+      new URL("mermaid/dist/mermaid.min.js", import.meta.url).href,
+      new URL("./mermaid-frame.js?no-inline", import.meta.url).href,
+    ];
     const policy = `default-src 'none'; script-src ${scripts.join(" ")}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`;
     element.srcdoc =
       `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">` +

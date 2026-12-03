@@ -22,6 +22,7 @@ export default defineConfig({
     "session-browser.spec.ts",
     "user-questions-browser.spec.ts",
     "files-browser.spec.ts",
+    "chat-mermaid-browser.spec.ts",
     "attachments-browser.spec.ts",
     "artifacts-browser.spec.ts",
     "light-apps-browser.spec.ts",

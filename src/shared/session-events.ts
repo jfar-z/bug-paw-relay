@@ -245,11 +245,14 @@ export function historyEvents(history: any, includeQuestions = false): any[] {
     }
     putRow(id, { id, type: "user", data: { text } });
   };
-  const putItem = (item: any) => {
+  const putItem = (item: any, streaming = false) => {
     const id = `item:${item.id}`;
     if (item.type === "userMessage") putUser(id, textOf(item.content), true, item.relayExecutionId);
     else
-      putRow(id, { id, type: "item/completed", data: { item: { ...item } } });
+      putRow(id, {
+        id, type: "item/completed", data: { item: { ...item } },
+        ...(streaming ? { streaming } : {}),
+      });
   };
   const putClaude = (message: any, native = false) => {
     // SDK 可把同一 message.id 的多个内容块分别发出，uuid 才是块记录的稳定标识。
@@ -452,7 +455,7 @@ export function historyEvents(history: any, includeQuestions = false): any[] {
       // 第一次增量不接续原生快照的文本；增量自身按完整序列重建。
       value[field] = (partial.has(key) ? value[field] || "" : "") + data.delta;
       partial.set(key, value);
-      putItem(value);
+      putItem(value, type === "item/agentMessage/delta");
     } else if (type === "assistant" || (type === "user" && data.message))
       putClaude(data);
     else if (type === "stream_event") {
@@ -485,6 +488,7 @@ export function historyEvents(history: any, includeQuestions = false): any[] {
         putRow(key, {
           id: key,
           type: "assistant",
+          streaming: e.type !== "content_block_stop",
           data: {
             message: { content: [{ type: "text", text: block.text || "" }] },
           },

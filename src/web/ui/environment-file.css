@@ -145,8 +145,8 @@
 .artifact-markdown .attachment-scroll { overflow-x: auto; }
 .artifact-markdown pre.attachment-ascii,
 .artifact-markdown .attachment-ascii code { white-space: pre; overflow-wrap: normal; word-break: normal; }
-.attachment-diagram { padding: 8px 12px 12px; }
-.attachment-diagram img { display: block; max-width: none; background: white; border-radius: 4px; }
+.attachment-diagram { overflow-x: auto; padding: 8px 12px 12px; }
+.attachment-scroll.attachment-diagram img { display: block; max-width: none; background: white; border-radius: 4px; }
 :root[data-theme="dark"] .attachment-diagram img { filter: invert(1); }
 .attachment-render-frame {
   position: fixed;

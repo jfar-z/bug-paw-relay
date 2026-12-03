@@ -957,6 +957,17 @@ export function Sessions({
     if (follow.current && messages.current)
       messages.current.scrollTop = messages.current.scrollHeight;
   }, [history, pending, timeline.length]);
+  useEffect(() => {
+    const viewport = messages.current;
+    const content = viewport?.firstElementChild;
+    if (!viewport || !content) return;
+    // 图形与逐字正文可能在历史事件之后展开，仅在用户跟随最新消息时滚动。
+    const observer = new ResizeObserver(() => {
+      if (follow.current) viewport.scrollTop = viewport.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [session?.id]);
   // 置顶顺序来自服务端索引；归档会话始终保留在项目组内。
   const pinned = visible.filter((s: any) => !s.archived && s.pinOrder != null)
     .sort((a: any, b: any) => b.pinOrder - a.pinOrder);
@@ -1402,6 +1413,7 @@ export function Sessions({
                     <NativeEvent
                       key={group.id}
                       event={group.event}
+                      streaming={active && group.event.streaming && group.event.executionId === (history?.executionId || session.executionId)}
                       sessionId={session.id}
                       online={!!environment?.online}
                       showIdentity={group.showIdentity}
@@ -1840,6 +1852,7 @@ export function Sessions({
 }
 function NativeEvent({
   event,
+  streaming,
   onFile,
   agent,
   showIdentity,
@@ -1867,7 +1880,7 @@ function NativeEvent({
       return (
         <article className="message">
           {showIdentity && <MessageIdentity agent={agent} />}
-          <WorkbenchMarkdown text={item.text || ""} onFile={onFile} />
+          <WorkbenchMarkdown text={item.text || ""} streaming={streaming} onFile={onFile} />
           <CopyMessage text={item.text} />
         </article>
       );
@@ -1896,7 +1909,7 @@ function NativeEvent({
         {showIdentity && <MessageIdentity agent={agent} />}
         {data.message?.content?.map((c: any, i: number) =>
           c.type === "text" ? (
-            <WorkbenchMarkdown key={i} text={c.text || ""} onFile={onFile} />
+            <WorkbenchMarkdown key={i} text={c.text || ""} streaming={streaming} onFile={onFile} />
           ) : (
             <details className="toolline" key={i}>
               <summary>{c.name || c.type}</summary>

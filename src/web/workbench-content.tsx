@@ -1,5 +1,5 @@
 import { MathSpan, remarkSessionMath } from "./session-math.js";
-import { MarkdownCodeBlock, SurfaceButton } from "./ui/index.js";
+import { CodeBlockFrame, markdownCodeContent, SurfaceButton } from "./ui/index.js";
 import { AttachmentLink } from "./session-attachments.js";
 import { t as tr, useLocale, currentLocale, displayError } from "./locale.js";
 import { classifyFileLink } from "../shared/files.js";
@@ -15,7 +15,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import { AttachmentDiagram } from "./attachment-diagram.js";
+import type { Plugin } from "unified";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   ArrowDown,
@@ -31,14 +33,41 @@ import {
 } from "lucide-react";
 import { Button } from "./ui/index.js";
 
-const FileLinkContext = createContext<{
+/** 交由 Markdown 分词器识别结束围栏，兼容波浪线、长围栏和嵌套引用。 */
+const remarkStreamingFence: Plugin = function () {
+  (this.data().fromMarkdownExtensions ??= []).push({
+    enter: {
+      codeFencedFenceSequence() {
+        if (!this.data.flowCodeInside) return;
+        const code = this.stack.findLast(node => node.type === "code");
+        if (code?.lang?.toLowerCase() === "mermaid")
+          code.data = { hProperties: { dataFenceClosed: true } };
+      },
+    },
+  });
+};
+
+const ChatCodeBlock: NonNullable<Components["pre"]> = ({ children, node }) => {
+  const { incomplete } = useContext(ChatMarkdownContext);
+  const content = markdownCodeContent(node);
+  const code = node?.children[0];
+  const closed = code?.type === "element" && code.properties.dataFenceClosed;
+  return <CodeBlockFrame {...content}>
+    {content.language.toLowerCase() === "mermaid" && (!incomplete || closed)
+      ? <AttachmentDiagram key={content.source} source={content.source} />
+      : <pre>{children}</pre>}
+  </CodeBlockFrame>;
+};
+
+const ChatMarkdownContext = createContext<{
+  incomplete?: boolean;
   onFile?: (href: string) => void;
   sessionId?: string;
   online?: boolean;
 }>({});
 /** 固定链接组件身份，历史轮询和 SSE 更新不会卸载正在读取的缩略图。 */
 function MarkdownFileLink({ children, href }: ComponentProps<"a">) {
-  const { onFile, sessionId, online } = useContext(FileLinkContext);
+  const { onFile, sessionId, online } = useContext(ChatMarkdownContext);
 
   if (!onFile)
     return (
@@ -148,11 +177,12 @@ export const WorkbenchMarkdown = memo(function WorkbenchMarkdown({
     if (remaining.length) frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [text]);
+  const incomplete = streaming || visible !== text;
   return (
     <div className="workbench-markdown">
-      <FileLinkContext.Provider value={{ onFile, sessionId, online }}>
+      <ChatMarkdownContext.Provider value={{ onFile, sessionId, online, incomplete }}>
         <ReactMarkdown
-          remarkPlugins={[remarkGfm, remarkSessionMath]}
+          remarkPlugins={incomplete ? [remarkGfm, remarkSessionMath, remarkStreamingFence] : [remarkGfm, remarkSessionMath]}
           skipHtml={!sessionId}
           urlTransform={(url) =>
             onFile
@@ -164,7 +194,7 @@ export const WorkbenchMarkdown = memo(function WorkbenchMarkdown({
           components={{
             a: MarkdownFileLink,
             span: MathSpan,
-            pre: MarkdownCodeBlock,
+            pre: ChatCodeBlock,
             // 本地图片也按用户点击读取，不在渲染 Markdown 时自动访问环境文件。
             img: ({ src, alt }) => {
               if (!onFile) return <img src={src} alt={alt} />;
@@ -200,7 +230,7 @@ export const WorkbenchMarkdown = memo(function WorkbenchMarkdown({
         >
           {visible}
         </ReactMarkdown>
-      </FileLinkContext.Provider>
+      </ChatMarkdownContext.Provider>
     </div>
   );
 });

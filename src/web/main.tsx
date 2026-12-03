@@ -2731,7 +2731,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
                       {
                         role: "assistant",
                         text: current.partial || "",
-                        streaming: true,
+                        streaming: ["running", "resuming"].includes(current.status),
                       },
                     ]
                   : []),
