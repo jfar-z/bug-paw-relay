@@ -1,4 +1,5 @@
-import { attachmentExamples, checkAttachmentExamples, flow, invalid } from "./attachment-markdown-fixture.js";
+import { diagramSamples } from "./mermaid-diagram-samples.js";
+import { attachmentExamples, checkAttachmentExamples, classDiagram, flow, invalid, sequence, unknownDiagram } from "./attachment-markdown-fixture.js";
 import { test, expect } from "@playwright/test";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,7 +22,8 @@ test("阶段产物开关持久化、离线交接预览下载、HTML 隔离与手
   const codeBody = "  " + JSON.stringify({ url: "https://example.com/" + "abc".repeat(160) }) + "\n\n";
   const report = "# 交付报告\n\n**已完成**\n\n" +
     "```json\n" + codeBody + "```\n\n" + attachmentExamples;
-  await writeFile(join(root, "report.md"), report);
+  const fullReport = report + "\n\n" + diagramSamples.map((source) => "```mermaid\n" + source + "\n```").join("\n\n");
+  await writeFile(join(root, "report.md"), fullReport);
   await writeFile(join(root, "report.txt"), codeBody);
   await writeFile(
     join(root, "report.html"),
@@ -144,6 +146,16 @@ test("阶段产物开关持久化、离线交接预览下载、HTML 隔离与手
       { name: "relay_session", value: cookie, url: base },
     ]);
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+    const remoteRequests: string[] = [];
+    const scripts = new Set<string>();
+    // 从 HTTP 服务端观察脚本加载，覆盖独立进程中的无同源权限 iframe。
+    app.server.on("request", (request) => {
+      if (request.url?.startsWith("/assets/")) scripts.add(request.url);
+    });
+    context.on("request", (request) => {
+      const url = new URL(request.url());
+      if (/^https?:$/.test(url.protocol) && url.origin !== base) remoteRequests.push(url.href);
+    });
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 950 });
       await page.goto(base + "/#board/" + board.id);
@@ -191,13 +203,30 @@ test("阶段产物开关持久化、离线交接预览下载、HTML 隔离与手
       expect(Math.abs(expandBox.y - closeBox.y)).toBeLessThanOrEqual(1);
       await header.screenshot({ path: `.vibe/artifacts/preview-header-${width}.png` });
       await enter.click();
-      await checkAttachmentExamples(file.locator(".artifact-markdown"));
+      const preview = file.locator(".artifact-markdown");
+      await checkAttachmentExamples(preview, diagramSamples.length);
+      for (const source of [flow, sequence, classDiagram, ...diagramSamples]) {
+        const image = preview.getByRole("img", { name: source, exact: true });
+        await expect(image).toBeVisible();
+        if (width === 1440) {
+          const name = source.split(/\s/)[0];
+          await image.screenshot({ path: `.vibe/artifacts/mermaid/${name}.png` });
+        }
+      }
       await file.locator(".attachment-diagram").first().screenshot({
         path: `.vibe/artifacts/flow-${width}.png`,
       });
+      const locationBeforeClick = page.url();
+      await preview.getByRole("img", { name: flow, exact: true }).tap();
+      expect(page.url()).toBe(locationBeforeClick);
+      expect(remoteRequests).toEqual([]);
+      expect([...scripts]).toEqual(expect.arrayContaining([
+        expect.stringMatching(/mermaid\.min-.*\.js$/),
+        expect.stringMatching(/mermaid-frame-.*\.js$/),
+      ]));
       const blocks = file.locator(".markdown-code-block");
       const diagramBlocks = blocks.filter({ has: page.getByText("mermaid", { exact: true }) });
-      for (const [index, source] of [[0, flow], [2, invalid]] as const) {
+      for (const [index, source] of [[0, flow], [2, invalid], [3, unknownDiagram], [4, classDiagram]] as const) {
         await diagramBlocks.nth(index).getByRole("button").tap();
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(source + "\n");
       }
@@ -210,7 +239,7 @@ test("阶段产物开关持久化、离线交接预览下载、HTML 隔离与手
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(codeBody);
       const savedReport = page.waitForEvent("download");
       await page.getByRole("button", { name: "下载", exact: true }).click();
-      expect(await readFile((await (await savedReport).path())!, "utf8")).toBe(report);
+      expect(await readFile((await (await savedReport).path())!, "utf8")).toBe(fullReport);
       await file.getByRole("button", { name: "关闭", exact: true }).click();
 
       await page.getByRole("button", { name: "查看产物 report.txt", exact: true }).click();

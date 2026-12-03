@@ -1394,8 +1394,8 @@ export const webMessages = {
     en: "Too many lines. Only the first 10,000 are shown; download for the full content.",
   },
   "web.diagramUnavailable": {
-    "zh-CN": "无法显示此图。请检查流程图或时序图语法，下方保留了源码。",
-    en: "Cannot display this diagram. Check the flowchart or sequence diagram syntax. The source is shown below.",
+    "zh-CN": "无法显示此图，下方保留了 Mermaid 源码。",
+    en: "Cannot display this diagram. The Mermaid source is shown below.",
   },
   "web.previewMode": {
     "zh-CN": "预览模式",

@@ -5,16 +5,29 @@ const fence = (name: string, body: string) =>
   ["```" + name, body, "```"].join("\n");
 export const flow =
   'flowchart LR\n  A[Start] --> B[Review] --> C[Approve] --> D[Finish]\n\n  click B "https://example.invalid/jump"';
+export const sequence =
+  "sequenceDiagram\n  Client->>Server: Request\n  Server-->>Client: Response";
 export const invalid = "flowchart LR\n  A[";
+export const classDiagram = `classDiagram
+    direction TB
+    class ApprovalTool {
+        <<interface>>
+        +approvalMode() ApprovalMode
+    }
+    class ApprovalMode {
+        <<enumeration>>
+        BLOCKING
+        NON_BLOCKING
+    }
+    ApprovalTool ..> ApprovalMode : 读取审批模式`;
+export const unknownDiagram = "unknownDiagram\n  A";
 export const attachmentExamples = [
   fence("ascii", "  +--+\n  |  |\n  +--+\n\n  ┌" + "─".repeat(140) + "┐"),
   fence("mermaid", flow),
-  fence(
-    "mermaid",
-    "sequenceDiagram\n  Client->>Server: Request\n  Server-->>Client: Response",
-  ),
+  fence("mermaid", sequence),
   fence("mermaid", invalid),
-  fence("mermaid", 'pie\n  "A": 1'),
+  fence("mermaid", unknownDiagram),
+  fence("mermaid", classDiagram),
   fence("ts", "const n: number = 42"),
   fence("py", '# note\nprint("text")'),
   fence("sh", '# note\necho "text"'),
@@ -25,9 +38,9 @@ export const attachmentExamples = [
   "| Left | Right | Detail | Value | Result |\n| :--- | ---: | --- | --- | --- |\n| A | B | C | D | E |",
 ].join("\n\n");
 
-export async function checkAttachmentExamples(preview: Locator) {
+export async function checkAttachmentExamples(preview: Locator, additionalImages = 0) {
   const images = preview.locator(".attachment-diagram img");
-  await expect(images).toHaveCount(2, { timeout: 35000 });
+  await expect(images).toHaveCount(3 + additionalImages, { timeout: 35000 });
   for (const image of await images.all())
     await expect
       .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
@@ -35,6 +48,25 @@ export async function checkAttachmentExamples(preview: Locator) {
   await expect(
     preview.locator(".markdown-code-block .file-warning"),
   ).toHaveCount(2);
+  const classImage = preview.getByRole("img", { name: classDiagram, exact: true });
+  if (preview.page().viewportSize()?.width === 320) {
+    // 图窄时两端同时可见，图宽时可在本块内滚动到右端。
+    const viewport = classImage.locator("..");
+    expect(await viewport.evaluate((el) => {
+      el.scrollLeft = 0;
+      const left = el.firstElementChild!.getBoundingClientRect().left;
+      if (left < el.getBoundingClientRect().left - 1) return false;
+      el.scrollLeft = el.scrollWidth;
+      return el.firstElementChild!.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1;
+    })).toBe(true);
+  }
+  const classText = await classImage.evaluate((el: HTMLImageElement) => {
+    const xml = decodeURIComponent(el.src.slice(el.src.indexOf(",") + 1));
+    const svg = new DOMParser().parseFromString(xml, "image/svg+xml");
+    return Array.from(svg.querySelectorAll("text, foreignObject"), (node) => node.textContent).join(" ");
+  });
+  for (const label of ["interface", "ApprovalTool", "+approvalMode() : ApprovalMode", "enumeration", "NON_BLOCKING", "读取审批模式"])
+    expect(classText).toContain(label);
   // 点击指令可携带节点坐标；去掉导航时仍需保留原位。
   const graph = await images.first().evaluate((el) => {
     const svg = new DOMParser().parseFromString(

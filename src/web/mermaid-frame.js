@@ -7,6 +7,8 @@ mermaid.initialize({
   suppressErrorRendering: true,
   flowchart: { htmlLabels: false, useMaxWidth: false },
   sequence: { useMaxWidth: false },
+  // 甘特图按容器宽度排列日期，使用库的常规画布宽度以便在窄屏横向阅读。
+  gantt: { useWidth: 1200 },
 });
 
 addEventListener("message", async (event) => {
@@ -14,9 +16,7 @@ addEventListener("message", async (event) => {
   if (event.source !== parent || !port) return;
   const { source, id } = event.data;
   try {
-    const { diagramType } = await mermaid.parse(source);
-    if (!["flowchart", "flowchart-v2", "sequence"].includes(diagramType))
-      throw new Error();
+    // 由随包渲染器识别图型，同一套隔离规则适用于所有图块。
     const { svg } = await mermaid.render(id, source);
     // 模板中的 SVG 保持惰性，序列化时补全命名空间，并去除图中链接。
     const template = document.createElement("template");
@@ -27,10 +27,10 @@ addEventListener("message", async (event) => {
       link.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
       link.removeAttribute("target");
     }
-    const [, , width, height] = root
-      .getAttribute("viewBox")
-      .split(/\s+/)
-      .map(Number);
+    // info 等无 viewBox 的 SVG 使用浏览器默认的固有视口。
+    const box = root.viewBox.baseVal;
+    const width = root.hasAttribute("viewBox") ? box.width : 300;
+    const height = root.hasAttribute("viewBox") ? box.height : 150;
     if (!(width > 0 && height > 0)) throw new Error();
     port.postMessage({
       svg: new XMLSerializer().serializeToString(root),

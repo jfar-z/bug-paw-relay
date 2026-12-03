@@ -208,6 +208,7 @@ test("环境文件弹窗、分块进度、文本图片视频预览、下载与�
     const formatted = dialog.locator(".artifact-markdown");
     await expect(formatted.getByRole("heading", { name: "文件标题" })).toBeVisible({ timeout: 30000 });
     await checkAttachmentExamples(formatted);
+    await expect(formatted.locator(".file-warning")).toHaveText(Array(2).fill("无法显示此图，下方保留了 Mermaid 源码。"));
     await expect(formatted.locator("pre code").first()).toHaveText("const value = 1;\n");
     await expect(formatted.locator("a,img:not(.attachment-diagram img),script")).toHaveCount(0);
     await expect(formatted).not.toContainText("截断之后");
@@ -417,7 +418,7 @@ test("环境文件弹窗、分块进度、文本图片视频预览、下载与�
       await dialog.getByRole("button", { name: "Full-screen preview" }).tap();
       await checkAttachmentExamples(formatted);
       await dialog.getByRole("button", { name: "Exit full screen" }).tap();
-      await expect(formatted.locator(".file-warning").first()).toContainText("Cannot display");
+      await expect(formatted.locator(".file-warning")).toHaveText(Array(2).fill("Cannot display this diagram. The Mermaid source is shown below."));
       await expect(markdown).toHaveAttribute("aria-pressed", "true");
       await dialog.getByRole("button", { name: "Raw text" }).tap();
       await expect(dialog.getByLabel("Text preview")).toBeVisible();
