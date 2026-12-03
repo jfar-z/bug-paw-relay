@@ -145,8 +145,38 @@
 .artifact-markdown .attachment-scroll { overflow-x: auto; }
 .artifact-markdown pre.attachment-ascii,
 .artifact-markdown .attachment-ascii code { white-space: pre; overflow-wrap: normal; word-break: normal; }
-.attachment-diagram { overflow-x: auto; padding: 8px 12px 12px; }
+.attachment-scroll.attachment-diagram { overflow-x: auto; padding: 8px 12px 12px; }
 .attachment-scroll.attachment-diagram img { display: block; max-width: none; background: white; border-radius: 4px; }
+.chat-diagram { min-width: 0; padding: 8px 12px 12px; }
+.ui-button.diagram-preview {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+}
+.chat-diagram .diagram-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: none;
+  height: auto;
+  background: white;
+  border-radius: 4px;
+}
+.diagram-fullscreen {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  background: var(--surface);
+}
+.diagram-fullscreen img {
+  display: block;
+  max-width: none;
+  margin: auto;
+  background: white;
+}
 :root[data-theme="dark"] .attachment-diagram img { filter: invert(1); }
 .attachment-render-frame {
   position: fixed;

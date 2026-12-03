@@ -125,24 +125,65 @@ test("会话 Mermaid 与文件预览的图型、复制和流式围栏一致", as
         ),
       ).toEqual(examples.map((source) => source.trim()));
       await expect(warning).toHaveCount(2);
-      await image(flow).tap();
-      expect(page.url()).toContain(id);
-      for (const width of [320, 390]) {
-        await page.setViewportSize({ width, height: 850 });
-        const wide = image(flow).locator("..");
-        await wide.focus();
-        await page.keyboard.press("ArrowRight");
-        await expect
-          .poll(() => wide.evaluate((el) => el.scrollLeft))
-          .toBeGreaterThan(0);
+      const trigger = image(flow).locator("..");
+      for (const width of [1440, 320, 390]) {
+        const height = 850;
+        await page.setViewportSize({ width, height });
+        expect(
+          await trigger.evaluate((el) => {
+            const block = el.closest(".markdown-code-block")!;
+            return (
+              block.scrollWidth <= block.clientWidth &&
+              el.scrollWidth <= el.clientWidth
+            );
+          }),
+        ).toBe(true);
+        if (width === 390) {
+          await trigger.focus();
+          await page.keyboard.press("Enter");
+        } else {
+          await trigger.tap();
+        }
+        const viewer = page.getByRole("dialog", { name: /Mermaid/ });
+        await expect(viewer).toBeVisible();
+        expect(await viewer.boundingBox()).toEqual({
+          x: 0,
+          y: 0,
+          width,
+          height,
+        });
+        const fullImage = viewer.getByRole("img", { name: flow, exact: true });
+        await expect(fullImage).toHaveAttribute(
+          "src",
+          (await image(flow).getAttribute("src"))!,
+        );
+        if (width === 320) {
+          const actualSize = await fullImage.boundingBox();
+          expect(actualSize!.width).toBeGreaterThan(
+            (await image(flow).boundingBox())!.width,
+          );
+          const surface = fullImage.locator("..");
+          await surface.focus();
+          await page.keyboard.press("ArrowRight");
+          await expect
+            .poll(() => surface.evaluate((el) => el.scrollLeft))
+            .toBeGreaterThan(0);
+        }
+        if (width === 390) await page.keyboard.press("Escape");
+        else await viewer.getByRole("button").tap();
+        await expect(viewer).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+        expect(page.url()).toContain(id);
         expect(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,
           ),
         ).toBe(true);
       }
-      const block = image(flow).locator("../..");
-      await block.getByRole("button").tap();
+      const block = trigger.locator(
+        "xpath=ancestor::*[contains(@class,'markdown-code-block')][1]",
+      );
+      await block.locator(".markdown-code-toolbar button").tap();
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
         flow + "\n",
       );

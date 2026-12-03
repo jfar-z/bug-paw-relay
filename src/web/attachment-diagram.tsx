@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Button, Dialog } from "./ui/index.js";
 import { t } from "./locale.js";
 
 type Drawing = { svg: string; width: number; height: number };
@@ -34,7 +36,14 @@ function acquireFrame() {
 }
 
 /** 以静态图片展示图形，图内链接和文档样式不能操作宿主页面。 */
-export function AttachmentDiagram({ source }: { source: string }) {
+export function AttachmentDiagram({
+  source,
+  fitToChat = false,
+}: {
+  source: string;
+  fitToChat?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
   const [drawing, setDrawing] = useState<Drawing | null>();
   useEffect(() => {
     setDrawing(undefined);
@@ -79,17 +88,52 @@ export function AttachmentDiagram({ source }: { source: string }) {
         </pre>
       </>
     );
+  const image = (
+    <img
+      src={
+        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(drawing.svg)
+      }
+      width={Math.ceil(drawing.width)}
+      height={Math.ceil(drawing.height)}
+      alt={source.trim()}
+      onError={() => setDrawing(null)}
+    />
+  );
+  if (!fitToChat)
+    return (
+      <div className="attachment-scroll attachment-diagram" tabIndex={0}>
+        {image}
+      </div>
+    );
+
+  // 会话内按可用宽度缩放，全屏复用同一静态图片，以原始尺寸阅读细节。
+  const label = t("web.diagramFullscreen");
   return (
-    <div className="attachment-scroll attachment-diagram" tabIndex={0}>
-      <img
-        src={
-          "data:image/svg+xml;charset=utf-8," + encodeURIComponent(drawing.svg)
-        }
-        width={Math.ceil(drawing.width)}
-        height={Math.ceil(drawing.height)}
-        alt={source.trim()}
-        onError={() => setDrawing(null)}
-      />
+    <div className="attachment-diagram chat-diagram">
+      <Button
+        variant="ghost"
+        placement="diagram-preview"
+        title={label}
+        aria-label={label}
+        aria-haspopup="dialog"
+        onClick={() => setExpanded(true)}
+      >
+        {image}
+      </Button>
+      {expanded &&
+        createPortal(
+          <Dialog
+            title={label}
+            layout="fullscreen"
+            closeLabel={t("web.exitFullscreenPreview")}
+            onClose={() => setExpanded(false)}
+          >
+            <div className="attachment-diagram diagram-fullscreen" tabIndex={0}>
+              {image}
+            </div>
+          </Dialog>,
+          document.body,
+        )}
     </div>
   );
 }

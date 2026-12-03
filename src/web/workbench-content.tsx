@@ -54,7 +54,7 @@ const ChatCodeBlock: NonNullable<Components["pre"]> = ({ children, node }) => {
   const closed = code?.type === "element" && code.properties.dataFenceClosed;
   return <CodeBlockFrame {...content}>
     {content.language.toLowerCase() === "mermaid" && (!incomplete || closed)
-      ? <AttachmentDiagram key={content.source} source={content.source} />
+      ? <AttachmentDiagram fitToChat key={content.source} source={content.source} />
       : <pre>{children}</pre>}
   </CodeBlockFrame>;
 };

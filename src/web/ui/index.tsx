@@ -35,6 +35,7 @@ export function Button({
   icon?: ReactNode;
   mark?: string;
   placement?:
+    | "diagram-preview"
     | "sidebar-toggle"
     | "jump-bottom"
     | "attachment-add"
@@ -73,7 +74,7 @@ export function Button({
           </>
         ) : undefined
       }
-      className={`ui-button ui-button-${variant} ui-button-${size}${shape === "icon" || icon ? " ui-icon icon-button" : ""}${placement ? " " + { "sidebar-toggle": "phone-list", "jump-bottom": "jump-bottom", "attachment-add": "attachment-add", "attachment-action": "attachment-action", "runtime-refresh": "runtime-refresh", "theme-cycle": "theme-cycle", logout: "profile-logout", "mobile-menu": "mobile-menu" }[placement] : ""}`}
+      className={`ui-button ui-button-${variant} ui-button-${size}${shape === "icon" || icon ? " ui-icon icon-button" : ""}${placement ? " " + { "diagram-preview": "diagram-preview", "sidebar-toggle": "phone-list", "jump-bottom": "jump-bottom", "attachment-add": "attachment-add", "attachment-action": "attachment-action", "runtime-refresh": "runtime-refresh", "theme-cycle": "theme-cycle", logout: "profile-logout", "mobile-menu": "mobile-menu" }[placement] : ""}`}
     >
       {props.children}
       {!icon && mark && (

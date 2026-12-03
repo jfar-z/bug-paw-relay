@@ -1315,6 +1315,7 @@ export const webMessages = {
     "zh-CN": "传输已取消，可以重新尝试",
     en: "Transfer cancelled. You can try again.",
   },
+  "web.diagramFullscreen": { "zh-CN": "全屏查看 Mermaid 图", en: "View Mermaid diagram in full screen" },
   "web.fullscreenPreview": { "zh-CN": "全屏预览", en: "Full-screen preview" },
   "web.exitFullscreenPreview": { "zh-CN": "退出全屏", en: "Exit full screen" },
   "web.filePreview": {
