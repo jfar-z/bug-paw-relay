@@ -1150,10 +1150,6 @@ export const webMessages = {
     "zh-CN": "验证目录",
     en: "Validate directory",
   },
-  "web.sessionHistoryUnconfirmed": {
-    "zh-CN": "尚未确认环境中的完整会话历史。",
-    en: "The full session history from the environment is still unconfirmed.",
-  },
   "web.loading": {
     "zh-CN": "正在读取…",
     en: "Loading…",

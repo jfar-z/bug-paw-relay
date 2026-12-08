@@ -307,7 +307,7 @@ export function Sessions({
     let retries = 0;
     let timer: ReturnType<typeof setTimeout>;
     const terminal = (status: string) => ["completed", "failed", "cancelled"].includes(status);
-    // 仅在恢复任务未收敛时退避；旧连接器没有可核对的标识时保留手动入口。
+    // 在历史尚未同步时退避补读，避免显示空会话引导。
     const retry = () => {
       clearTimeout(timer);
       if (retries < 4) timer = setTimeout(() => void load(), Math.max(pollDelay(), 500 * 2 ** retries++));
@@ -1334,9 +1334,6 @@ export function Sessions({
               collection={lightConfirmations}
               onDecision={publications.refresh}
             />
-            {syncIncomplete && <p role="status">{tr("web.sessionHistoryUnconfirmed")}{" "}
-              <Button onClick={() => refreshHistory.current()}>{tr("web.retry")}</Button>
-            </p>}
             {historyError && history && (
               <p className="note">
                 {tr("web.theContentBelowWasLoadedEarlierOnThisPage")}

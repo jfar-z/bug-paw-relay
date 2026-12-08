@@ -1866,6 +1866,54 @@ test("环境会话置顶与取消置顶", async ({ browser }) => {
   }
 });
 
+/** 原生记录可读时，截断的缓存窗口不应妨碍打开或刷新会话。 */
+for (const locale of ["zh-CN", "en"] as const) {
+  test(`缓存窗口截断后直接回看会话 ${locale}`, async ({ page, context }) => {
+    const dir = mkdtempSync(join(tmpdir(), "relay-history-window-"));
+    const config = { dataDir: dir, publicUrl: "http://127.0.0.1", secureCookie: false, webDir: resolve("dist/web") };
+    const { app, store, service } = await createApp(config);
+    try {
+      service.saveLanguage({ preference: locale });
+      const env = store.put("environments", { name: "E", roots: [], approved: true });
+      const executionId = randomUUID();
+      const session = store.put("sessions", { title: "History", environmentId: env.id, runtime: "codex", status: "completed", executionId });
+      const text = "已保存的原生回复";
+      const turn = { id: "turn", status: "completed", items: [{ id: "reply", type: "agentMessage", text }] };
+      const events = Array.from({ length: 1000 }, (_, i) => ({
+        executionId, sequence: i + 22, type: "thread/tokenUsage/updated", data: {},
+      }));
+      let failed = false;
+      service.peers.set(env.id, { call: async () => ({ status: "completed", events, gap: true,
+        nativeHistory: failed ? null : { thread: { turns: [turn] } },
+        ...(failed ? { historyError: true, historyErrorDetails: { messageKey: "connector.history.failed" } } : {}),
+      }), close() {} } as any);
+      config.publicUrl = await app.listen({ port: 0, host: "127.0.0.1" });
+      const token = randomUUID();
+      store.put("users", { username: "fixture" }, "owner");
+      store.db.prepare("INSERT INTO auth_sessions VALUES(?,?,?)").run(digest(token), "owner", Date.now() + 600000);
+      await context.addCookies([{ name: "relay_session", value: token, url: config.publicUrl }]);
+      const checkHistory = async () => {
+        await expect(page.locator("html")).toHaveAttribute("lang", locale);
+        await expect(page.locator(".messages").getByText(text, { exact: true })).toBeVisible();
+        await expect(page.getByText(/尚未确认环境中的完整会话历史|The full session history from the environment/)).toHaveCount(0);
+        await expect(page.getByRole("button", { name: translate(locale, "web.retry"), exact: true })).toHaveCount(0);
+      };
+      await page.goto(config.publicUrl + "/#chat/" + session.id);
+      await checkHistory();
+      await page.reload();
+      await checkHistory();
+      failed = true;
+      await page.reload();
+      await expect(page.getByRole("alert")).toContainText(translate(locale, "connector.history.failed"));
+    } finally {
+      await page.goto("about:blank");
+      service.peers.clear();
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 /** 在真实页面和 SSE 上延后原生落盘，区分环境重连与浏览器连接重建。 */
 test("终态晚落盘、同流环境恢复和浏览器重连只在必要时对账", async ({ page, context }) => {
   const dir = mkdtempSync(join(tmpdir(), "relay-history-recovery-"));
@@ -1910,8 +1958,7 @@ test("终态晚落盘、同流环境恢复和浏览器重连只在必要时对�
     store.put("sessions", { status }, session.id);
     for (const type of ["execution-state", "update"])
       service.sessionEvents.emit(session.id, { type, status, executionId: run });
-    await expect(page.getByText("尚未确认环境中的完整会话历史。", { exact: false })).toBeVisible();
-    expect(reads).toBe(2);
+    await expect.poll(() => reads).toBe(2);
     written = true;
     await expect(page.locator(".messages").getByText(item.text, { exact: true })).toHaveCount(1);
     await expect(page.getByText("尚未确认环境中的完整会话历史。", { exact: false })).toHaveCount(0);

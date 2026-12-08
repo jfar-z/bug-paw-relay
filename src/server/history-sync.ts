@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-/** 用同一执行的原生结束事件核对历史。缺少定位依据时由页面显示未确认并允许重试。 */
+/** 用同一执行的原生结束事件核对历史。事件窗口缺少定位依据时返回未确认状态。 */
 export function terminalHistoryState(history: any, executionId: string, runtime: string) {
   if (history.historyError) return "unverified";
   const events: any[] = (history.events ?? []).filter((e: any) => e.executionId === executionId);
