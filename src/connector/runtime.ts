@@ -1,3 +1,4 @@
+import { claudeApprovalContext, type NativeApprovalContext } from "../shared/permission-policy.js";
 import { productVersion } from "../shared/product-version.js";
 import { boardInstruction, boardTool, boardTools, type BoardTool } from "../shared/session-boards.js";
 import {
@@ -73,6 +74,7 @@ export interface RuntimeHooks {
     method: string,
     params: any,
     answer: RuntimeAnswer,
+    context?: NativeApprovalContext,
   ) => void;
   done: (status: string) => void;
   board?: (tool: BoardTool, args: unknown, callId: string) => Promise<unknown>;
@@ -313,6 +315,14 @@ export class CodexRuntime implements RuntimeHandle {
             );
           return;
         }
+        // 本轮私有 MCP 服务只提供工具调用，不会发起 elicitation。外部服务的 _meta 可由服务自行填写。
+        const params = m.params;
+        const localServer = params?.serverName === "relay_board" ? this.resumedBoardTools
+          : params?.serverName === "relay_light" ? this.resumedTools : undefined;
+        const localApproval = m.method === "mcpServer/elicitation/request" && !this.cancelling &&
+          !!this.turnId && !!this.threadId && params?.threadId === this.threadId &&
+          params.turnId === this.turnId && params.environmentId == null &&
+          localServer?.advertisedTool(params._meta?.tool_name);
         this.hooks.interaction(String(m.id), m.method, m.params, (value) => {
           return new Promise<void>((resolve, reject) => {
             // 原生审批与提问均等待对应请求的 resolved 回执，管道写入完成还不能确认送达。
@@ -327,9 +337,10 @@ export class CodexRuntime implements RuntimeHandle {
               },
             );
           });
-        });
+        }, localApproval ? "codex-local-mcp" : undefined);
         return;
       }
+      if (m.method === "serverRequest/resolved" && m.params.threadId !== this.threadId) return;
       if (m.method === "serverRequest/resolved") {
         const id = String(m.params.requestId);
         this.requestReceipts.get(id)?.resolve();
@@ -741,15 +752,15 @@ export class CodexRuntime implements RuntimeHandle {
 /** Claude SDK 只接收显式环境端凭据，禁止意外回退本机订阅登录。 */
 export class ClaudeRuntime implements RuntimeHandle {
   private abort = new AbortController();
-  private questionReceipts = new Map<
+  private interactionReceipts = new Map<
     string,
-    { resolve: () => void; reject: (e: Error) => void }
+    { permission?: boolean; resolve: () => void; reject: (e: Error) => void }
   >();
   /** 原生失败或结束时不能把尚未确认的回答伪装成已接受。 */
-  private rejectQuestionReceipts() {
-    for (const receipt of this.questionReceipts.values())
+  private rejectInteractionReceipts() {
+    for (const receipt of this.interactionReceipts.values())
       receipt.reject(new Error("RUNTIME_EXIT"));
-    this.questionReceipts.clear();
+    this.interactionReceipts.clear();
   }
   private nativeId = "";
   private cwd = "";
@@ -979,8 +990,8 @@ export class ClaudeRuntime implements RuntimeHandle {
               hooks: [
                 async (_event, id) => {
                   if (id) {
-                    this.questionReceipts.get(id)?.resolve();
-                    this.questionReceipts.delete(id);
+                    this.interactionReceipts.get(id)?.resolve();
+                    this.interactionReceipts.delete(id);
                   }
                   return {};
                 },
@@ -993,10 +1004,10 @@ export class ClaudeRuntime implements RuntimeHandle {
               hooks: [
                 async (_event, id) => {
                   if (id) {
-                    this.questionReceipts
+                    this.interactionReceipts
                       .get(id)
                       ?.reject(new Error("NATIVE_QUESTION_FAILED"));
-                    this.questionReceipts.delete(id);
+                    this.interactionReceipts.delete(id);
                   }
                   return {};
                 },
@@ -1015,10 +1026,10 @@ export class ClaudeRuntime implements RuntimeHandle {
             const id = context.toolUseID || randomUUID();
             const abort = () => {
               this.hooks.event("serverRequest/resolved", { requestId: id });
-              this.questionReceipts
+              this.interactionReceipts
                 .get(id)
                 ?.reject(new Error("NATIVE_CANCELLED"));
-              this.questionReceipts.delete(id);
+              this.interactionReceipts.delete(id);
               resolve({
                 behavior: "deny",
                 message: "请求已取消 / Request cancelled",
@@ -1033,13 +1044,14 @@ export class ClaudeRuntime implements RuntimeHandle {
             const params = context.toolUseID ? { input, itemId: context.toolUseID } : { input };
             this.hooks.interaction(id, name, params, (answer) => {
               context.signal.removeEventListener("abort", abort);
-              // PostToolUse 确认原调用已消费 updatedInput 后才返回已回答。
-              const receipt =
-                name === "AskUserQuestion"
-                  ? new Promise<void>((resolve, reject) =>
-                      this.questionReceipts.set(id, { resolve, reject }),
-                    )
-                  : undefined;
+              // 提问由 PostToolUse 确认；许可由同一调用的工具结果确认。
+              const question = name === "AskUserQuestion";
+              let receipt: Promise<void> | undefined;
+              if (question || (context.toolUseID && answer.approve)) {
+                receipt = new Promise((resolve, reject) => {
+                  this.interactionReceipts.set(id, { permission: !question, resolve, reject });
+                });
+              }
               resolve(
                 answer.approve
                   ? {
@@ -1049,7 +1061,7 @@ export class ClaudeRuntime implements RuntimeHandle {
                   : { behavior: "deny", message: "用户拒绝" },
               );
               return receipt;
-            });
+            }, claudeApprovalContext(context));
           });
         },
       },
@@ -1057,6 +1069,17 @@ export class ClaudeRuntime implements RuntimeHandle {
     void (async () => {
       try {
         for await (const event of stream) {
+          // 工具返回错误同样证明 SDK 已消费批准，执行结果仍由原生事件单独展示。
+          if (event.type === "user" && Array.isArray(event.message.content)) {
+            for (const part of event.message.content) {
+              if (part.type !== "tool_result") continue;
+              const receipt = this.interactionReceipts.get(part.tool_use_id);
+              if (receipt?.permission) {
+                receipt.resolve();
+                this.interactionReceipts.delete(part.tool_use_id);
+              }
+            }
+          }
           if ("session_id" in event && event.session_id) {
             this.nativeId = event.session_id;
             this.hooks.native(this.nativeId);
@@ -1076,28 +1099,28 @@ export class ClaudeRuntime implements RuntimeHandle {
             });
           this.hooks.event(event.type, event);
           if (event.type === "result") {
-            this.rejectQuestionReceipts();
+            this.rejectInteractionReceipts();
             this.hooks.done(
               event.subtype === "success" && !event.is_error ? "completed" : "failed",
             );
           }
         }
       } catch {
-        this.rejectQuestionReceipts();
+        this.rejectInteractionReceipts();
         this.hooks.done(this.abort.signal.aborted ? "cancelled" : "failed");
       }
     })();
   }
   async cancel() {
     this.abort.abort();
-    this.rejectQuestionReceipts();
+    this.rejectInteractionReceipts();
   }
   async history() {
     return (await loadClaudeSdk()).getSessionMessages(this.nativeId, { dir: this.cwd });
   }
   close() {
     this.abort.abort();
-    this.rejectQuestionReceipts();
+    this.rejectInteractionReceipts();
   }
 }
 

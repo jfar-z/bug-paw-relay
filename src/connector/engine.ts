@@ -17,7 +17,7 @@ import {
 } from "../shared/user-questions.js";
 import { translate } from "../shared/i18n.js";
 import { message as i18nMessage } from "../shared/i18n.js";
-import { classifyApproval } from "../shared/permission-policy.js";
+import { classifyApproval, type NativeApprovalContext } from "../shared/permission-policy.js";
 import { connectorStorageError } from "../shared/connector-storage-errors.js";
 import { activeUpdate } from "./update-installation.js";
 import { resolveRuntimeOptions } from "../shared/runtime-options.js";
@@ -1121,7 +1121,10 @@ export class Engine {
       const record = (e.questionRecords || []).find(
         (q: QuestionRecord) => q.id === p.interactionId,
       );
-      if (record) return this.answerQuestion(e, record, p.answer);
+      if (record) {
+        ensure(p.decisionSource !== "policy", "INVALID_ANSWER", i18nMessage("errors.INVALID_ANSWER.invalid.interaction.decision"));
+        return this.answerQuestion(e, record, p.answer);
+      }
       const item = e.interactions.find((i: any) => i.id === p.interactionId);
       ensure(
         item && ["starting", "waiting", "running"].includes(e.status) && this.answers.has(p.interactionId),
@@ -1155,6 +1158,7 @@ export class Engine {
         throw error;
       }
       const current = this.store.get("localExecutions", e.id);
+      ensure(!["cancelled", "stopping"].includes(current.status), "STALE_INTERACTION", i18nMessage("questions.stale"), 409);
       this.store.put("localExecutions", {
         interactions: current.interactions.filter((i: any) => i.id !== item.id),
       }, e.id);
@@ -1306,9 +1310,10 @@ export class Engine {
   }
   /** 以本地原始请求生成答复，兼容旧页面发送的等价原生决定。 */
   private nativeAnswer(item: any, value: any, policy: boolean) {
-    const approval = classifyApproval(item.method, item.params, item.runtime);
+    const approval = classifyApproval(item.method, item.params, item.runtime, item.approvalContext);
     const invalid = i18nMessage("errors.INVALID_ANSWER.invalid.interaction.decision");
     if (approval) {
+      ensure(!policy || item.approvalContext !== "manual-permission", "INVALID_ANSWER", invalid);
       if (isDeepStrictEqual(value, { allow: true }) || isDeepStrictEqual(value, approval.answer))
         return approval.answer;
       if (!policy && (isDeepStrictEqual(value, { allow: false }) || isDeepStrictEqual(value, approval.decline)))
@@ -1659,6 +1664,7 @@ export class Engine {
         method: string,
         params: any,
         answer: RuntimeAnswer,
+        approvalContext?: NativeApprovalContext,
       ) => {
         if (this.storageFailure || this.closing) return;
         try {
@@ -1679,7 +1685,7 @@ export class Engine {
             return;
           const id = randomUUID();
           const form = questionForm(method, params);
-          const approval = form ? null : classifyApproval(method, params, local.runtime);
+          const approval = form ? null : classifyApproval(method, params, local.runtime, approvalContext);
           const elicitation = local.runtime === "codex" && !form && !approval && nativeForm(method, params);
           // 同步 Codex 的 nativeId 是 RPC 请求号，原生消息定位需读取 itemId。
           const questionItemId =
@@ -1697,6 +1703,7 @@ export class Engine {
                   executionId: e.id,
                   method,
                   params,
+                  ...(approvalContext ? { approvalContext } : {}),
                   ...(approval ? { approval } : {}),
                   ...(elicitation ? { formSchema: elicitation.schema } : {}),
                   ...(form ? { question: form } : {}),

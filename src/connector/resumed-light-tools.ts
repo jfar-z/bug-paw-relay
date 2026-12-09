@@ -13,6 +13,8 @@ export async function resumedLightTools(
   tools: Tool[],
   invoke: (name: string, args: unknown, callId: string) => Promise<unknown>,
 ) {
+  const hasTool = (name: unknown) => tools.some(tool => tool.name === name);
+  let advertised = false;
   const authorization = "Bearer " + randomUUID();
   const listener = createServer(async (req, res) => {
     if (
@@ -28,11 +30,14 @@ export async function resumedLightTools(
       { name: "relay_light", version: "2" },
       { capabilities: { tools: {} } },
     );
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
+    server.setRequestHandler(ListToolsRequestSchema, async () => {
+      advertised = true;
+      return { tools };
+    });
     server.setRequestHandler(
       CallToolRequestSchema,
       async ({ params }, extra) => {
-        if (!tools.some((t) => t.name === params.name))
+        if (!hasTool(params.name))
           throw Error("Unknown tool");
         const result = await invoke(
           params.name,
@@ -63,6 +68,7 @@ export async function resumedLightTools(
   });
   const address = listener.address() as { port: number };
   return {
+    advertisedTool: (name: unknown) => advertised && hasTool(name),
     config: {
       url: "http://127.0.0.1:" + address.port + "/",
       http_headers: { Authorization: authorization },

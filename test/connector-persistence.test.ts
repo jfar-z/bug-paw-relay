@@ -414,7 +414,14 @@ test("连接器按原请求组装审批和业务答案，未知交互与停止�
   const params = { mode: "form", message: "Choose", requestedSchema: {
     type: "object", properties: fields, required: ["name", "count"],
   } };
+  const method = "mcpServer/elicitation/request";
+  const mcp = { threadId: "thread", turnId: "turn", serverName: "fixture", mode: "form", message: "Allow once?", _meta: { codex_approval_kind: "mcp_tool_call", tool_name: "lookup" },
+    requestedSchema: { type: "object", properties: {} } };
   const items = [
+    ...["mcp-yes", "mcp-no"].map(id => ({ id, runtime: "codex", method, params: mcp, approvalContext: "codex-local-mcp" })),
+    { id: "decision", method, params: { ...params, message: "Continue?", requestedSchema: mcp.requestedSchema } },
+    { id: "login", method, params: { mode: "url", url: "https://example.invalid" } },
+    { id: "external", runtime: "codex", method, params: mcp },
     { id: "allow", method: "item/permissions/requestApproval", params: { permissions } },
     { id: "deny", method: "item/permissions/requestApproval", params: { permissions } },
     { id: "form", method: "mcpServer/elicitation/request", params },
@@ -427,6 +434,11 @@ test("连接器按原请求组装审批和业务答案，未知交互与停止�
     for (const i of items) (f.engine as any).answers.set(i.id, (v: any) => { replies.push(v); });
     const answer = (id: string, value: any) => f.engine.call("interaction.answer", { executionId: "one", interactionId: id, answer: value });
     await assert.rejects(answer("allow", { permissions: { network: { enabled: true } }, scope: "turn" }), { code: "INVALID_ANSWER" });
+    await answer("mcp-yes", { allow: true });
+    await answer("mcp-no", { allow: false });
+    await assert.rejects(answer("external", { allow: true }), { code: "UNSUPPORTED_QUESTION" });
+    await assert.rejects(answer("login", { action: "accept" }), { code: "UNSUPPORTED_QUESTION" });
+    await answer("decision", { action: "decline" });
     await answer("allow", { allow: true });
     await answer("deny", { allow: false });
     await assert.rejects(answer("form", { action: "accept", content: { name: "C", count: 0 } }), { code: "INVALID_ANSWER" });
@@ -437,7 +449,7 @@ test("连接器按原请求组装审批和业务答案，未知交互与停止�
     await assert.rejects(answer("cancel", { allow: true }), { code: "STALE_INTERACTION" });
     (f.engine as any).state("one", "cancelled");
     await assert.rejects(answer("cancel", { allow: false }), { code: "STALE_INTERACTION" });
-    assert.deepEqual(replies, [{ permissions, scope: "turn" }, { permissions: {}, scope: "turn" }, { action: "accept", content: { name: "B", count: 2 } }]);
+    assert.deepEqual(replies, [{ action: "accept" }, { action: "decline" }, { action: "decline" }, { permissions, scope: "turn" }, { permissions: {}, scope: "turn" }, { action: "accept", content: { name: "B", count: 2 } }]);
   } finally { f.close(); }
 });
 
@@ -455,11 +467,21 @@ test("无页面订阅时对账仍按快照审批，传输错误在历史中保�
     ["command", "item/commandExecution/requestApproval", { command: "pwd" }],
     ["file", "item/fileChange/requestApproval", { reason: "edit" }],
     ["profile", "item/permissions/requestApproval", { permissions }],
+    ...["lookup", "new_tool"].map(tool => [tool, "mcpServer/elicitation/request", {
+      mode: "form", message: "Allow once?", serverName: "relay_light", threadId: "thread", turnId: "turn",
+      _meta: { codex_approval_kind: "mcp_tool_call", tool_name: tool },
+      requestedSchema: { type: "object", properties: {} },
+    }]),
     ["lost", "item/fileChange/requestApproval", {}],
     ["question", "item/tool/requestUserInput", {}],
   ].map(([key, method, params]) => ({
-    id: String(key), executionId: id, method: String(method), params, approval: classifyApproval(String(method), params),
+    id: String(key), executionId: id, method: String(method), params,
+    runtime: "codex", ...(method === "mcpServer/elicitation/request" ? { approvalContext: "codex-local-mcp" } : {}),
+    approval: classifyApproval(String(method), params, "codex", "codex-local-mcp"),
   }));
+  // 旧版连接器只上报分类结果，无法证明该表单来自本轮原生许可。
+  const oldReport = { ...items.find(i => i.id === "lookup")!, id: "legacy-mcp", approvalContext: undefined };
+  items.push(oldReport);
   const replies: Record<string, unknown> = {};
   const sent: Promise<any>[] = [];
   const peer = { call: (method: string, p: any) => {
@@ -475,11 +497,11 @@ test("无页面订阅时对账仍按快照审批，传输错误在历史中保�
     await service.reconcile(env.id, peer);
     await Promise.allSettled(sent);
     await service.reconcile(env.id, peer);
-    assert.equal(sent.length, 4);
-    assert.deepEqual(replies, { command: { decision: "accept" }, file: { decision: "accept" }, profile: { permissions, scope: "turn" } });
+    assert.equal(sent.length, 6);
+    assert.deepEqual(replies, { lookup: { action: "accept" }, new_tool: { action: "accept" }, command: { decision: "accept" }, file: { decision: "accept" }, profile: { permissions, scope: "turn" } });
     const history = await service.sessionHistory(session.id);
-    assert.deepEqual(history.interactions.map((i: any) => [i.id, i.delivery]), [["lost", "unconfirmed"], ["question", undefined]]);
-    assert.deepEqual(history.autoApprovalEvents.map((e: any) => e.data.interactionId).sort(), ["command", "file", "profile"]);
+    assert.deepEqual(history.interactions.map((i: any) => [i.id, i.delivery]), [["lost", "unconfirmed"], ["question", undefined], ["legacy-mcp", undefined]]);
+    assert.deepEqual(history.autoApprovalEvents.map((e: any) => e.data.interactionId).sort(), ["command", "file", "lookup", "new_tool", "profile"]);
   } finally {
     store.close();
     f.close();

@@ -638,3 +638,19 @@ test("原生消息处理失败留安全日志，解析失败不误报", (t) => {
     runtime.close();
   }
 });
+
+test("MCP 权限来源仅关联本轮已注册的本地工具服务", () => {
+  const contexts: unknown[] = [];
+  const runtime = Object.assign(Object.create(CodexRuntime.prototype), {
+    threadId: "thread", turnId: "turn",
+    resumedTools: { advertisedTool: (name: string) => name === "new_fixture_tool" },
+    hooks: { interaction: (_id: string, _method: string, _params: unknown, _reply: unknown, context?: string) => contexts.push(context) },
+  });
+  const params = { threadId: "thread", turnId: "turn", serverName: "relay_light",
+    _meta: { codex_approval_kind: "mcp_tool_call", tool_name: "new_fixture_tool" } };
+  for (const change of [{}, { serverName: "other" }, { threadId: "other" }, { turnId: null },
+    { turnId: "past" }, { environmentId: "elsewhere" }, { _meta: { ...params._meta, tool_name: "unregistered" } }]) {
+    runtime.receive({ id: 1, method: "mcpServer/elicitation/request", params: { ...params, ...change } });
+  }
+  assert.deepEqual(contexts, ["codex-local-mcp", undefined, undefined, undefined, undefined, undefined, undefined]);
+});

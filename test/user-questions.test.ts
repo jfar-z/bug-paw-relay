@@ -599,7 +599,7 @@ test("原生停止先拒绝未确认回执，迟到 resolved 不能伪报接收�
         },
       ],
     ]);
-    runtime[Type === CodexRuntime ? "requestReceipts" : "questionReceipts"] = receipts;
+    runtime[Type === CodexRuntime ? "requestReceipts" : "interactionReceipts"] = receipts;
     runtime.abort = new AbortController();
     runtime.turnId = "turn";
     runtime.call = async () => assert.equal(rejected, 1);

@@ -273,6 +273,9 @@ export class Service {
       if (item.delivery === "unconfirmed" || item.executionId !== execution.id || item.question || item.approval?.kind !== "permission") {
         continue;
       }
+      if (item.approvalContext === "manual-permission") continue;
+      // 旧连接器不能证明 MCP 标记由当前执行的原生审批产生。
+      if (item.method === "mcpServer/elicitation/request" && item.approvalContext !== "codex-local-mcp") continue;
       if (decided.has(item.id)) continue;
       decided.add(item.id);
       peer

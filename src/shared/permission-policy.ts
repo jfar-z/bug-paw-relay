@@ -45,12 +45,62 @@ const permissions = z.strictObject({
   }).nullish(),
 });
 
+// 本地工具目录由连接器提供。协议新增未知字段时保留待处理，展示元数据不参与决定。
+const persistOption = z.enum(["session", "always"]);
+const localMcpPermission = z.strictObject({
+  threadId: z.string().min(1),
+  turnId: z.string().min(1),
+  serverName: z.string().min(1),
+  environmentId: z.null().optional(),
+  mode: z.literal("form"),
+  message: z.string(),
+  _meta: z.strictObject({
+    codex_approval_kind: z.literal("mcp_tool_call"),
+    tool_name: z.string().trim().min(1),
+    tool_description: z.string().optional(),
+    tool_title: z.string().optional(),
+    tool_params: z.record(z.string(), z.unknown()).optional(),
+    tool_params_display: z.array(z.unknown()).optional(),
+    tool_annotations: z.record(z.string(), z.unknown()).optional(),
+    persist: z.union([persistOption, z.array(persistOption)]).optional(),
+    codex_requires_user_input: z.literal(false).optional(),
+    codex_sensitive_action: z.literal(false).optional(),
+    codex_strict_auto_review: z.literal(false).optional(),
+  }),
+  requestedSchema: z.strictObject({
+    type: z.literal("object"),
+    properties: z.strictObject({}),
+    required: z.tuple([]).nullish(),
+    $schema: z.string().nullish(),
+  }),
+});
+
 function permission(answer: Record<string, unknown>, decline: Record<string, unknown>) {
   return { kind: "permission" as const, answer, decline };
 }
 
+/** 仅由连接器依据当前运行时回调产生，不能从工具 input 或 MCP _meta 接收。 */
+export type NativeApprovalContext = "codex-local-mcp" | "claude-permission" | "manual-permission" | "human-review";
+
+/** SDK 版本间可选字段不同。只扩展有明确语义的当前调用，已有工具仍兼容旧回调。 */
+export function claudeApprovalContext(context: {
+  toolUseID?: string; requiresUserInteraction?: boolean; decisionReasonType?: string;
+  matchedAskRule?: unknown; defaultToNo?: boolean; serverPolicyAskOnly?: boolean;
+}): NativeApprovalContext | undefined {
+  const reason = context.decisionReasonType;
+  if (context.requiresUserInteraction || !context.toolUseID) return "human-review";
+  if (context.matchedAskRule || context.defaultToNo || context.serverPolicyAskOnly || (reason && reason !== "mode"))
+    return "manual-permission";
+  if (context.requiresUserInteraction === false && reason === "mode")
+    return "claude-permission";
+}
+
 /** 批准与拒绝都限定在原请求范围内，永远不生成持久授权。 */
-export function classifyApproval(method: string, params: any, runtime?: string) {
+export function classifyApproval(method: string, params: any, runtime?: string, context?: NativeApprovalContext) {
+  if (context === "human-review") return null;
+  if (runtime === "claude" && context === "claude-permission" &&
+      !["AskUserQuestion", "ExitPlanMode", "EnterPlanMode", "mcp__relay__ask_user"].includes(method))
+    return permission({ approve: true }, { approve: false });
   if (["Bash", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"].includes(method))
     return runtime === "codex" ? null : permission({ approve: true }, { approve: false });
   if (runtime === "claude") return null;
@@ -65,18 +115,8 @@ export function classifyApproval(method: string, params: any, runtime?: string) 
     return permission({ decision: "approved" }, { decision: { denied: { rejection: "User declined" } } });
   if (method === "item/permissions/requestApproval" && permissions.safeParse(params?.permissions).success)
     return permission({ permissions: params.permissions, scope: "turn" }, { permissions: {}, scope: "turn" });
-  if (method === "mcpServer/elicitation/request") {
-    // Codex 工具审批与业务表单共用方法。只识别明确标记、无需用户输入的空对象模式。
-    const meta = params?._meta;
-    const schema = params?.requestedSchema;
-    if (params?.mode === "form" && meta?.codex_approval_kind === "mcp_tool_call" &&
-        typeof meta.tool_name === "string" && meta.tool_name.trim() &&
-        !meta.codex_requires_user_input && !meta.codex_sensitive_action && !meta.codex_strict_auto_review &&
-        schema?.type === "object" && schema.properties && typeof schema.properties === "object" &&
-        !Array.isArray(schema.properties) && !Object.keys(schema.properties).length &&
-        Object.keys(schema).every(key => ["type", "properties", "required", "$schema"].includes(key)) &&
-        (schema.required == null || (Array.isArray(schema.required) && !schema.required.length)))
-      return permission({ action: "accept" }, { action: "decline" });
-  }
+  if (method === "mcpServer/elicitation/request" && runtime === "codex" &&
+      context === "codex-local-mcp" && localMcpPermission.safeParse(params).success)
+    return permission({ action: "accept" }, { action: "decline" });
   return null;
 }
