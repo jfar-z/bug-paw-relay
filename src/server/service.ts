@@ -1,3 +1,4 @@
+import type { GoalStart } from "../shared/session-goals.js";
 import { EnvironmentMetrics } from "./environment-metrics.js";
 import { metricsCapability } from "../shared/environment-metrics.js";
 import { terminalHistoryState } from "./history-sync.js";
@@ -1911,6 +1912,13 @@ export class Service {
     ensure(agent, "SESSION_AGENT_DELETED", i18nMessage("errors.SESSION_AGENT_DELETED.reselect"), 409);
     return agent;
   }
+  /** 包括已离开节点和已归档工作项的历史执行，不按当前看板列判断。 */
+  regularSession(sessionId: string) {
+    const session = this.store.get("sessions", sessionId);
+    return session.claudeMode !== "environment" && !this.store.db.prepare(
+      "SELECT 1 FROM executions WHERE session_id=? AND item_id IS NOT NULL LIMIT 1",
+    ).get(sessionId);
+  }
   async send(
     sessionId: string,
     operationId: string,
@@ -1918,11 +1926,16 @@ export class Service {
     mentions: Mention[] = [],
     attachments: Attachment[] = [],
     commandIdentity?: string,
+    goal?: GoalStart,
   ) {
     ensure(this.store.get("sessions", sessionId).claudeMode !== "environment", "NATIVE_TERMINAL", i18nMessage("connector.native.terminal"), 409);
+    if (goal) ensure(this.regularSession(sessionId), "GOAL_SCOPE", i18nMessage("goal.scope"), 403);
+    // 非人工发送入口（包括工作台工具）不得把命令传给 Claude 原生解析。
+    ensure(!/^\s*\/goal(?:\s|$)/i.test(message) || this.store.get("sessions", sessionId).runtime !== "claude",
+      "GOAL_SCOPE", i18nMessage("goal.explicit"), 409);
     attachments = attachmentsSchema.parse(attachments);
     ensure(
-      message.trim().length > 0 || attachments.length > 0,
+      message.trim().length > 0 || attachments.length > 0 || !!goal,
       "MESSAGE_EMPTY",
       i18nMessage("uploads.empty"),
     );
@@ -1968,6 +1981,7 @@ export class Service {
       JSON.stringify({
         sessionId,
         message,
+        ...(goal ? { goal } : {}),
         ...(commandIdentity ? { commandIdentity } : {}),
         ...(mentions.length ? { mentions } : {}),
         ...(attachments.length ? { attachments } : {}),
@@ -2118,12 +2132,13 @@ export class Service {
     });
     try {
       const accepted = await peer.call(
-        item ? "execution.prepare" : "execution.start",
+        item ? "execution.prepare" : goal ? "execution.goalStart" : "execution.start",
         {
           operationId,
           executionId,
           session: { ...session, boardTools: this.store.get("environments", session.environmentId).capabilities?.includes(boardCapability), agent, locale },
           message,
+          ...(goal ? { goal } : {}),
           ...(commandIdentity ? { commandIdentity } : {}),
           mentions,
           ...(attachments.length ? { attachments } : {}),

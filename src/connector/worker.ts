@@ -4,6 +4,7 @@ import { LightBackend } from "./light-backend.js";
 import { environmentLightCapability, backendCapability } from "../shared/light-apps.js";
 import { boardSessionTitleCapability } from "../shared/stage-handoff.js";
 import { boardCapability } from "../shared/session-boards.js";
+import { goalCapability } from "../shared/session-goals.js";
 import { commandCapability } from "../shared/slash-commands.js";
 import { updateBlockersCapability } from "../shared/connector-update.js";
 import { autoApprovalCapability } from "../shared/permission-policy.js";
@@ -372,6 +373,7 @@ export async function runWorker(settings: ConnectorConfig) {
                 "file-push-v1",
                 "board-attachments-v1",
                 commandCapability,
+                goalCapability,
                 "mentions-v1",
                 boardCapability,
                 "runtime-options-v1",

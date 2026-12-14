@@ -1,3 +1,6 @@
+import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { GoalAction, SessionGoal } from "../shared/session-goals.js";
+import { codexGoal, readClaudeGoal } from "./goal-state.js";
 import { claudeApprovalContext, type NativeApprovalContext } from "../shared/permission-policy.js";
 import { productVersion } from "../shared/product-version.js";
 import { boardInstruction, boardTool, boardTools, type BoardTool } from "../shared/session-boards.js";
@@ -66,6 +69,7 @@ const feedbackDescription =
   "读取本环境指定版本反馈与运行报错 / Read feedback and runtime diagnostics for an environment version.";
 /** 原生运行时适配事件均由环境本地记录，服务端仅接收状态索引。 */
 export interface RuntimeHooks {
+  goal?: (goal: SessionGoal | null) => void;
   event: (type: string, data: any) => void;
   native: (id: string) => void;
   initialTitleResult?: (title: string | null) => void;
@@ -106,6 +110,7 @@ export type RuntimeAnswer = (
   value: any,
 ) => void | Promise<void | { answerTurnId: string }>;
 export interface RuntimeHandle {
+  supplement?: (text: string, id: string) => Promise<void>;
   cancel: () => Promise<void>;
   history: () => Promise<any>;
   close: () => void;
@@ -133,6 +138,9 @@ export class CodexRuntime implements RuntimeHandle {
   private asyncQuestions = new Set<string>();
   private answerQueue = Promise.resolve();
   private cancelling = false;
+  private goal: SessionGoal | null = null;
+  private clearing = false;
+  private betweenGoalTurns = false;
   constructor(
     private hooks: RuntimeHooks,
     private config: any,
@@ -346,8 +354,16 @@ export class CodexRuntime implements RuntimeHandle {
         this.requestReceipts.get(id)?.resolve();
         this.requestReceipts.delete(id);
       }
+      // 子智能体的轮次和目标不能驱动当前主线程收尾。
+      if ((m.method.startsWith("thread/goal/") || m.method.startsWith("turn/")) &&
+          m.params?.threadId && m.params.threadId !== this.threadId) return;
+      if (m.method === "thread/goal/updated") this.updateGoal(m.params.goal);
+      if (m.method === "thread/goal/cleared") this.updateGoal(null);
       this.hooks.event(m.method, m.params);
-      if (m.method === "turn/started") this.turnId = m.params.turn.id;
+      if (m.method === "turn/started") {
+        this.betweenGoalTurns = false;
+        this.turnId = m.params.turn.id;
+      }
       const item = m.params?.item;
       if (
         m.method === "item/completed" &&
@@ -362,14 +378,16 @@ export class CodexRuntime implements RuntimeHandle {
           receipt.reject(new Error("NATIVE_TURN_ENDED"));
         this.requestReceipts.clear();
         this.turnId = "";
-        // 原生异步工具已返回；保留执行供稍后在原线程提交回答。
-        if (m.params.turn.status === "completed" && this.asyncQuestions.size)
-          return;
+        // 异步提问和目标续轮均由原生线程继续，不能提前使回答失效。
+        if (!this.cancelling && m.params.turn.status === "completed") {
+          this.betweenGoalTurns = this.goal?.status === "active";
+          if (this.asyncQuestions.size || this.betweenGoalTurns) return;
+        }
         this.resumedBoardTools?.close();
         this.resumedTools?.close();
         this.finished = true;
         this.hooks.done(
-          m.params.turn.status === "completed"
+          this.cancelling ? "cancelled" : m.params.turn.status === "completed"
             ? "completed"
             : m.params.turn.status === "interrupted"
               ? "cancelled"
@@ -434,7 +452,7 @@ export class CodexRuntime implements RuntimeHandle {
             !this.finished &&
             !this.cancelling &&
             !this.turnId &&
-            !this.asyncQuestions.size
+            !this.asyncQuestions.size && this.goal?.status !== "active"
           ) {
             this.finished = true;
             this.hooks.done(status);
@@ -473,6 +491,7 @@ export class CodexRuntime implements RuntimeHandle {
       ...(resolved.options.model ? { model: resolved.options.model } : {}),
       config: {
         "features.default_mode_request_user_input": true,
+        "features.goals": !!session.goalStart || !!session.managedGoal?.present,
         ...(resolved.options.effort
           ? { model_reasoning_effort: resolved.options.effort }
           : {}),
@@ -604,6 +623,19 @@ export class CodexRuntime implements RuntimeHandle {
     });
     this.threadId = result.thread.id;
     this.hooks.native(this.threadId);
+    this.goal = session.managedGoal ?? null;
+    // 原生 set(active) 自行发起首轮和后续轮次，不能再发送 turn/start。
+    if (session.goalStart) {
+      try {
+        const goal = await this.changeGoal(session.goalStart);
+        ensure(goal?.status === "active", "GOAL_STALE", i18nMessage("goal.stale"), 409);
+      } catch (error) {
+        if (error instanceof AppError && error.code === "NATIVE_ERROR")
+          throw new AppError("GOAL_UNSUPPORTED", i18nMessage("goal.unsupported"), 409);
+        throw error;
+      }
+      return;
+    }
     message = nativeMentionText(message, mentions, "codex");
     const prompt = workflowPrompt(workflow, message, "codex");
     const turn = await this.call("turn/start", {
@@ -711,8 +743,99 @@ export class CodexRuntime implements RuntimeHandle {
     const result = await this.call("thread/read", { threadId: nativeId, includeTurns: false });
     ensure(result.thread?.name === title, "COMMAND_RENAME", i18nMessage("slash.renameFailed"));
   }
+  private updateGoal(value: any) {
+    if (value && value.threadId !== this.threadId) return;
+    // 清除通知可能晚于响应。重复的空状态不能抹掉用户清除的证据。
+    if (!value && !this.goal?.present) return;
+    const next = value ? codexGoal(value) : this.goal ?
+      { ...this.goal, status: this.clearing ? "cleared" as const : "unknown" as const, present: false } : null;
+    this.goal = next;
+    this.hooks.goal?.(next);
+    if (this.betweenGoalTurns && next?.status !== "active" &&
+        !this.asyncQuestions.size && !this.finished && !this.cancelling) {
+      this.betweenGoalTurns = false;
+      this.finished = true;
+      this.resumedBoardTools?.close();
+      this.resumedTools?.close();
+      this.hooks.done("completed");
+    }
+  }
+
+  /** 独立读取不恢复线程。新会话以不存在的 UUID 识别该方法，不创建空线程。 */
+  async openGoal(nativeId?: string) {
+    await this.call("initialize", {
+      clientInfo: { name: "bug_paw_relay_goals", version: productVersion },
+      capabilities: { experimentalApi: true },
+    });
+    this.write({ method: "initialized", params: {} });
+    this.threadId = nativeId || randomUUID();
+    try {
+      return await this.readGoal();
+    } catch (error) {
+      if (!nativeId && error instanceof AppError &&
+          error.code === "NATIVE_ERROR" && error.message === "thread not found: " + this.threadId) return null;
+      throw new AppError("GOAL_UNSUPPORTED", i18nMessage("goal.unsupported"), 409);
+    }
+  }
+
+  async readGoal() {
+    const { goal } = await this.call("thread/goal/get", { threadId: this.threadId });
+    ensure(goal === null || goal?.threadId === this.threadId, "GOAL_UNKNOWN", i18nMessage("goal.unknown"));
+    this.goal = goal && codexGoal(goal);
+    return this.goal;
+  }
+
+  async changeGoal(action: Exclude<GoalAction, { action: "supplement" }>) {
+    const params = { threadId: this.threadId, origin: "user" };
+    if (action.action === "clear") {
+      this.clearing = true;
+      try {
+        const result = await this.call("thread/goal/clear", params);
+        ensure(result.cleared, "GOAL_MISSING", i18nMessage("goal.missing"), 409);
+        this.updateGoal(null);
+      } finally {
+        this.clearing = false;
+      }
+    } else {
+      const fields = action.action === "set"
+        ? { objective: action.objective, status: "active", tokenBudget: action.tokenBudget ?? null }
+        : action.action === "budget" ? { tokenBudget: action.tokenBudget }
+        : { status: action.action === "pause" ? "paused" : "active" };
+      const result = await this.call("thread/goal/set", { ...params, ...fields });
+      ensure(result.goal?.threadId === this.threadId, "GOAL_UNKNOWN", i18nMessage("goal.unknown"));
+      this.updateGoal(result.goal);
+    }
+    return this.goal;
+  }
+
+  async supplement(text: string, id: string) {
+    ensure(this.turnId && !this.finished && !this.cancelling, "GOAL_BUSY", i18nMessage("goal.busy"), 409);
+    const expectedTurnId = this.turnId;
+    const result = await this.call("turn/steer", {
+      threadId: this.threadId, expectedTurnId, clientUserMessageId: id, input: [{ type: "text", text }],
+    });
+    ensure(result.turnId === expectedTurnId, "GOAL_UNKNOWN", i18nMessage("goal.unknown"), 409);
+    this.hooks.event("user", { text, operationId: id });
+  }
+
   async cancel() {
     this.cancelling = true;
+    // 先禁止自动续轮，再中断当前轮；停止落在两轮之间时也必须收尾。
+    if (this.goal?.status === "active") {
+      try {
+        await this.changeGoal({ action: "pause", revision: 0 });
+      } catch {
+        this.close();
+        this.hooks.done("cancelled");
+        return;
+      }
+      if (!this.turnId && !this.finished && !this.asyncQuestions.size) {
+        this.finished = true;
+        this.hooks.done("cancelled");
+        this.close();
+        return;
+      }
+    }
     const waitingBetweenTurns = !this.turnId && this.asyncQuestions.size > 0;
     this.asyncQuestions.clear();
     if (waitingBetweenTurns) await this.answerQueue;
@@ -752,6 +875,37 @@ export class CodexRuntime implements RuntimeHandle {
 /** Claude SDK 只接收显式环境端凭据，禁止意外回退本机订阅登录。 */
 export class ClaudeRuntime implements RuntimeHandle {
   private abort = new AbortController();
+  private consume?: Promise<void>;
+  private push?: (value: SDKUserMessage | null) => void;
+  private pendingInput?: { id: string; finish: (received: boolean) => void };
+
+  /** 同一 SDK 查询的输入流。仅 CLI 回显消费的 UUID 后才报告补充成功。 */
+  private async *inputs(): AsyncGenerator<SDKUserMessage> {
+    while (!this.abort.signal.aborted) {
+      const value = await new Promise<SDKUserMessage | null>(resolve => { this.push = resolve; });
+      this.push = undefined;
+      if (!value) return;
+      yield value;
+    }
+  }
+  async supplement(text: string, id: string) {
+    const push = this.push;
+    ensure(push && !this.pendingInput && !this.abort.signal.aborted, "GOAL_BUSY", i18nMessage("goal.busy"), 409);
+    const received = await new Promise<boolean>(resolve => {
+      // 超时后仅结束 HTTP 等待，保留 UUID 以识别晚到回执，不能丢掉已交给 SDK 的输入。
+      const timer = setTimeout(() => resolve(false), 15000);
+      const finish = (ok: boolean) => {
+        clearTimeout(timer);
+        this.pendingInput = undefined;
+        if (ok) this.hooks.event("user", { text, operationId: id });
+        resolve(ok);
+      };
+      this.pendingInput = { id, finish };
+      push({ type: "user", uuid: id as SDKUserMessage["uuid"], session_id: this.nativeId,
+        parent_tool_use_id: null, client_composed: true, message: { role: "user", content: text } });
+    });
+    ensure(received, "GOAL_UNKNOWN", i18nMessage("goal.unknown"), 409);
+  }
   private interactionReceipts = new Map<
     string,
     { permission?: boolean; resolve: () => void; reject: (e: Error) => void }
@@ -940,8 +1094,10 @@ export class ClaudeRuntime implements RuntimeHandle {
     if (resolved.options.effort)
       env.CLAUDE_CODE_EFFORT_LEVEL = resolved.options.effort;
     this.hooks.event("runtime/config", { ...resolved, actual: {} });
+    const target = session.goalStart?.objective;
+    const tracking = !!target || session.managedGoal?.present;
     const stream = query({
-      prompt,
+      prompt: tracking ? this.inputs() : prompt,
       options: {
         pathToClaudeCodeExecutable: hostCli("claude", this.config),
         cwd,
@@ -952,6 +1108,7 @@ export class ClaudeRuntime implements RuntimeHandle {
         thinking: resolved.options.thinking || undefined,
         abortController: this.abort,
         resume: nativeId,
+        disallowedTools: ["ProposeGoal"],
         title: nativeId ? undefined : session.initialSessionTitle,
         includePartialMessages: true,
         settingSources: ["user", "project", "local"],
@@ -1066,9 +1223,56 @@ export class ClaudeRuntime implements RuntimeHandle {
         },
       },
     });
-    void (async () => {
+    if (tracking) {
+      try {
+        const commands = await stream.supportedCommands();
+        ensure(commands.some(c => c.name === "goal" && c.builtin) && this.push,
+          "GOAL_UNSUPPORTED", i18nMessage("goal.unsupported"), 409);
+        this.push({ type: "user", parent_tool_use_id: null, message: {
+          role: "user", content: target ? "/goal " + target : prompt,
+        } });
+      } catch (error) {
+        this.close();
+        stream.close();
+        throw error;
+      }
+    }
+    let goal: SessionGoal | null = target ? null : session.managedGoal ?? null;
+    let evaluationError: string | undefined;
+    this.consume = (async () => {
       try {
         for await (const event of stream) {
+          if (tracking) {
+            const frame = event as any;
+            if (frame.session_id && (nativeId || this.nativeId) && frame.session_id !== (nativeId || this.nativeId))
+              continue;
+            if (this.pendingInput && (frame.user_message_uuid === this.pendingInput.id ||
+                frame.user_message_uuids?.includes(this.pendingInput.id))) this.pendingInput.finish(true);
+            if (frame.type === "system" && frame.subtype === "notification" && frame.key === "stop-hook-error")
+              evaluationError = frame.text;
+            if (frame.type === "active_goal") {
+              const v = frame.value;
+              goal = v ? { objective: v.condition, present: true, status: "active",
+                iterations: v.iterations, reason: v.last_reason }
+                : goal && { ...goal, present: false, status: "unknown" };
+              this.hooks.goal?.(goal);
+            }
+            if (target && frame.type === "assistant" && frame.message.model === "<synthetic>" &&
+                frame.message.content?.[0]?.text === "Goal set: " + target) {
+              goal = { objective: target, present: true, status: "active" };
+              this.hooks.goal?.(goal);
+            }
+            if ((frame.type === "user" && !frame.tool_use_result) || frame.type === "result") {
+              const stored = await readClaudeGoal(frame.session_id, this.config.home).catch(() => undefined);
+              if (stored && (!target || stored.objective === target)) goal = stored;
+              if (frame.type === "result" && !this.pendingInput && goal?.status === "active") {
+                const failed = evaluationError || frame.is_error || frame.subtype !== "success";
+                goal = { ...goal, status: failed ? "error" : goal.iterations ? "blocked" : "unknown",
+                  reason: evaluationError || frame.errors?.join("\n") || goal.reason || (failed ? frame.result : undefined) };
+              }
+              if (goal) this.hooks.goal?.(goal);
+            }
+          }
           // 工具返回错误同样证明 SDK 已消费批准，执行结果仍由原生事件单独展示。
           if (event.type === "user" && Array.isArray(event.message.content)) {
             for (const part of event.message.content) {
@@ -1100,25 +1304,36 @@ export class ClaudeRuntime implements RuntimeHandle {
           this.hooks.event(event.type, event);
           if (event.type === "result") {
             this.rejectInteractionReceipts();
-            this.hooks.done(
-              event.subtype === "success" && !event.is_error ? "completed" : "failed",
-            );
+            // SDK 可能先返回上一条输入的 result，随后才回显已提交的补充 UUID。
+            if (this.pendingInput && !this.abort.signal.aborted) {
+              this.push?.(null);
+              continue;
+            }
+            this.hooks.done(this.abort.signal.aborted ? "cancelled" :
+              event.subtype === "success" && !event.is_error ? "completed" : "failed");
+            return;
           }
         }
+        this.hooks.done(this.abort.signal.aborted ? "cancelled" : "failed");
       } catch {
         this.rejectInteractionReceipts();
         this.hooks.done(this.abort.signal.aborted ? "cancelled" : "failed");
+      } finally {
+        this.pendingInput?.finish(false);
+        this.push?.(null);
+        stream.close();
       }
     })();
   }
   async cancel() {
-    this.abort.abort();
-    this.rejectInteractionReceipts();
+    this.close();
+    await this.consume;
   }
   async history() {
     return (await loadClaudeSdk()).getSessionMessages(this.nativeId, { dir: this.cwd });
   }
   close() {
+    this.push?.(null);
     this.abort.abort();
     this.rejectInteractionReceipts();
   }
@@ -1164,12 +1379,30 @@ export async function discoverSkills(
 }
 
 /** 返回 SDK 的原始来源标记与别名，供斜杠命令按当前目录解析。 */
-export async function discoverClaudeCommands(cwd: string, config: any) {
+export function discoverClaudeCommands(cwd: string, config: any) {
+  return claudeCommandSession(cwd, config);
+}
+
+export async function clearClaudeGoal(cwd: string, config: any, nativeId: string) {
+  await claudeCommandSession(cwd, config, nativeId);
+}
+
+async function claudeCommandSession(cwd: string, config: any, clearSession?: string) {
   const { query } = await loadClaudeSdk();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
-  // 空输入流保持进程等待，枚举完成后立即关闭，避免产生空白模型调用。
+  // 先核对同一进程的内置命令，再释放清除指令，防止项目模板截获。
+  let release: (() => void) | undefined;
   async function* idle(): AsyncGenerator<any> {
+    if (clearSession) {
+      await new Promise<void>(resolve => {
+        release = resolve;
+        controller.signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+      if (!controller.signal.aborted) yield { type: "user", parent_tool_use_id: null,
+        message: { role: "user", content: "/goal clear" } };
+      return;
+    }
     await new Promise<void>((resolve) => {
       if (controller.signal.aborted) resolve();
       else
@@ -1197,11 +1430,22 @@ export async function discoverClaudeCommands(cwd: string, config: any) {
       env,
       settingSources: ["user", "project", "local"],
       abortController: controller,
-      persistSession: false,
+      ...(clearSession ? { resume: clearSession, tools: [] } : { persistSession: false }),
     },
   });
   try {
-    return await stream.supportedCommands();
+    const commands = await stream.supportedCommands();
+    if (clearSession) {
+      ensure(commands.some(c => c.builtin && c.name === "goal") && release,
+        "GOAL_UNSUPPORTED", i18nMessage("goal.unsupported"), 409);
+      release();
+      for await (const event of stream) {
+        if (event.type === "result" && event.session_id === clearSession && !event.is_error &&
+            event.subtype === "success" && event.result.startsWith("Goal cleared:")) return commands;
+      }
+      throw new AppError("GOAL_UNKNOWN", i18nMessage("goal.unknown"), 409);
+    }
+    return commands;
   } finally {
     clearTimeout(timer);
     controller.abort();

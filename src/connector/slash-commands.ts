@@ -142,7 +142,7 @@ export class SlashCatalog {
         });
       }
     }
-    return rows.map((row) => this.entry(scope, cwd, row));
+    return rows.filter(row => !fixed.has(row.name)).map((row) => this.entry(scope, cwd, row));
   }
 
   async resolve(scope: CommandScope, cwd: string, config: any, name: string) {

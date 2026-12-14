@@ -3,6 +3,17 @@ import { consoleMessages } from "./console-messages.js";
 import { webMessages } from "./web-messages.js";
 /** 产品双语资源；键稳定后不随译文调整。 */
 export const messages = {
+  "goal.input": {"zh-CN":"请核对目标操作、版本和条件。条件须为 1 至 4000 个字符，不能是控制词。Token 预算须为正整数。","en":"Check the action, revision and objective. Use 1–4,000 characters excluding reserved commands. A token budget must be a positive integer."},
+  "goal.unsupported": {"zh-CN":"此运行时不支持该目标操作。请检查 CLI 版本和原生目标能力。","en":"This goal action is unavailable. Check the CLI version and native goal support."},
+  "goal.scope": {"zh-CN":"目标仅适用于普通环境会话。","en":"Goals are available only in regular environment sessions."},
+  "goal.upgrade": {"zh-CN":"请先升级环境连接器以使用目标模式。","en":"Upgrade the environment connector to use goals."},
+  "goal.stale": {"zh-CN":"目标或执行已变化，请刷新详情后再操作。","en":"The goal or execution changed. Refresh its details before continuing."},
+  "goal.replace": {"zh-CN":"请先确认替换当前目标，用量统计可能重置。","en":"Confirm replacement of the current goal. Usage counters may reset."},
+  "goal.missing": {"zh-CN":"会话没有目标，请先设置目标。","en":"There is no goal in this session. Set one first."},
+  "goal.busy": {"zh-CN":"当前执行无法接收此操作。请先处理待办交互、等待本轮结束或停止执行。","en":"This action is unavailable now. Resolve pending interactions, wait for the turn to finish or stop execution."},
+  "goal.unknown": {"zh-CN":"原生操作结果待确认，请刷新目标和会话历史，不要重复提交。","en":"Native result unconfirmed. Refresh the goal and session history before submitting again."},
+  "goal.attachments": {"zh-CN":"请将附件或引用与目标命令分开发送。","en":"Send attachments or mentions separately from goal commands."},
+  "goal.explicit": {"zh-CN":"请通过普通环境会话的目标入口操作。","en":"Use the goal controls in a regular environment session."},
   "board.upgrade": {"zh-CN":"请升级此环境的连接器以使用会话看板引用。","en":"Upgrade this environment connector to use board mentions in conversations."},
   "board.toolArguments": {"zh-CN":"看板工具参数无效，请核对标识、相对路径和字段。","en":"Invalid board tool arguments. Check the identifiers, relative paths and fields."},
   "board.referenceUnavailable": {"zh-CN":"当前会话无法使用此看板或工作项，请检查引用和访问权限。","en":"This board or item is unavailable in this conversation. Check the mention and access rights."},

@@ -1,3 +1,4 @@
+import { goalCapability, goalCommand, parseGoal } from "../shared/session-goals.js";
 import { z } from "zod";
 import { ensure, sendSchema } from "../shared/contracts.js";
 import { message } from "../shared/i18n.js";
@@ -12,11 +13,13 @@ import {
 import type { Service } from "./service.js";
 
 export const manualSendSchema = sendSchema.extend({
+  revision: z.int().nonnegative().optional(),
+  replace: z.boolean().optional(),
   literal: z.boolean().default(false),
 });
 
 /** 目录与 CLI 只从已登记项目或会话绑定取值，命令行与模板正文不入服务端索引。 */
-export function commandPeer(service: Service, scope: CommandScope) {
+export function commandPeer(service: Service, scope: CommandScope, capability = commandCapability) {
   const env = service.store.get("environments", scope.environmentId);
   ensure(
     env.approved && !env.revoked,
@@ -39,12 +42,36 @@ export function commandPeer(service: Service, scope: CommandScope) {
   );
   const peer = service.peer(scope.environmentId);
   ensure(
-    env.capabilities?.includes(commandCapability),
+    env.capabilities?.includes(capability),
     "CONNECTOR_UPGRADE",
-    message("slash.upgrade"),
+    message(capability === goalCapability ? "goal.upgrade" : "slash.upgrade"),
     409,
   );
   return peer;
+}
+
+/** 查询和原地控制不创建执行。新执行沿用普通消息的权限快照与防重账本。 */
+export async function sessionGoal(service: Service, id: string, input?: unknown) {
+  const session = service.store.get("sessions", id);
+  ensure(service.regularSession(id), "GOAL_SCOPE", message("goal.scope"), 403);
+  ensure(!session.archived, "ARCHIVED", message("errors.ARCHIVED.unarchive.the.session.before.sending.messages"), 409);
+  const scope = commandScope.parse(session);
+  const peer = commandPeer(service, scope, goalCapability);
+  const binding = { ...scope, sessionId: id };
+  if (input === undefined) {
+    const view = await peer.call("session.goal", binding);
+    ensure(commandPeer(service, scope, goalCapability) === peer && view.sessionId === id,
+      "GOAL_STALE", message("goal.stale"), 409);
+    return { action: "goal", ...view };
+  }
+  const { operationId, ...fields } = z.object({ operationId: z.uuid() }).passthrough().parse(input);
+  const goal = parseGoal(fields, scope.runtime);
+  if (goal.action === "set" || goal.action === "resume")
+    return service.send(id, operationId, "", [], [], undefined, goal);
+  const result = await peer.call("session.goal", { ...binding, operationId, goal }, 60000);
+  ensure(service.peer(scope.environmentId) === peer && result.sessionId === id,
+    "GOAL_UNKNOWN", message("goal.unknown"), 409);
+  return { action: "goal", ...result };
 }
 
 export async function manualSend(
@@ -55,6 +82,14 @@ export async function manualSend(
   const { operationId, message: text, mentions, attachments } = data;
   const input = slashInput(text);
   const session = service.store.get("sessions", id);
+  if (input?.name === "goal" && !data.literal) {
+    ensure(!mentions.length && !attachments.length, "GOAL_ATTACHMENTS", message("goal.attachments"));
+    const command = goalCommand(input.args);
+    return sessionGoal(service, id, command.action === "read" ? undefined : {
+      operationId, revision: data.revision ?? 0, ...command,
+      ...(command.action === "set" ? { replace: data.replace } : {}),
+    });
+  }
   if (!input || data.literal) {
     // SDK 会识别开头的斜杠。只有 Codex 的字面发送已经过原生接口验证。
     ensure(

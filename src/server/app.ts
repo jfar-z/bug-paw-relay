@@ -2,7 +2,8 @@ import { productVersion } from "../shared/product-version.js";
 import { metricsCapability, trafficWindow } from "../shared/environment-metrics.js";
 import { boardCapability } from "../shared/session-boards.js";
 import { SessionBoards } from "./session-boards.js";
-import { commandPeer, manualSend, manualSendSchema } from "./slash-commands.js";
+import { goalCapability } from "../shared/session-goals.js";
+import { commandPeer, sessionGoal, manualSend, manualSendSchema } from "./slash-commands.js";
 import { commandChange, commandEntry, commandScope, fixedCommands } from "../shared/slash-commands.js";
 import { claudeSdkCapability, claudeSdkStatus } from "../shared/claude-sdk-install.js";
 import {
@@ -1299,11 +1300,12 @@ export async function createApp(options: AppOptions) {
     }
     const scope = commandScope.parse({ ...input, environmentId: req.params.id });
     const peer = commandPeer(service, scope);
+    ensure(input.change?.name !== "goal", "GOAL_SCOPE", i18nMessage("goal.explicit"), 409);
     const result = input.change
       ? await peer.call("commands.save", { ...scope, change: input.change })
       : await peer.call("commands.list", { ...scope, cached: input.cached });
     ensure(commandPeer(service, scope) === peer, "OFFLINE", i18nMessage("slash.stale"), 409);
-    return input.change ? { item: commandEntry.parse(result) } : { fixed: fixedCommands, items: commandEntry.array().parse(result) };
+    return input.change ? { item: commandEntry.parse(result) } : { fixed: fixedCommands, items: commandEntry.array().parse(result).filter(row => row.name !== "goal") };
   });
   app.post<{ Params: { id: string } }>("/api/sessions/:id/commands", async (req, reply) => {
     const session = store.get("sessions", req.params.id);
@@ -1313,7 +1315,23 @@ export async function createApp(options: AppOptions) {
     const rows = commandEntry.array().parse(await peer.call("commands.list", scope));
     ensure(commandPeer(service, scope) === peer, "OFFLINE", i18nMessage("slash.stale"), 409);
     reply.header("Cache-Control", "no-store");
-    return { fixed: fixedCommands, items: rows.filter(r => r.enabled && r.execution) };
+    const fixed = service.regularSession(session.id) ? fixedCommands : fixedCommands.filter(name => name !== "goal");
+    return { fixed, items: rows.filter(r => r.name !== "goal" && r.enabled && r.execution) };
+  });
+  app.post<{ Params: { id: string } }>("/api/environments/:id/goal", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const scope = commandScope.parse({ ...(req.body as object), environmentId: req.params.id });
+    ensure(scope.runtime !== "claude" || store.get("environments", scope.environmentId).tools?.claude?.mode !== "environment",
+      "GOAL_SCOPE", i18nMessage("goal.scope"), 403);
+    return commandPeer(service, scope, goalCapability).call("session.goal", scope);
+  });
+  app.get<{ Params: { id: string } }>("/api/sessions/:id/goal", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return sessionGoal(service, req.params.id);
+  });
+  app.post<{ Params: { id: string } }>("/api/sessions/:id/goal", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return sessionGoal(service, req.params.id, req.body);
   });
   app.post<{ Params: { id: string } }>("/api/sessions/:id/send", async req =>
     manualSend(service, req.params.id, manualSendSchema.parse(req.body)));

@@ -1,3 +1,5 @@
+import { SessionGoals } from "./session-goals.js";
+import { parseGoal, type SessionGoal } from "../shared/session-goals.js";
 import { isDeepStrictEqual } from "node:util";
 import { nativeForm } from "./native-form.js";
 import { displayBoardHistory } from "../shared/session-events.js";
@@ -144,6 +146,7 @@ interface EventBatch {
 /** 环境本地执行账本，防重先于启动原生运行时，断网不关闭任务。 */
 export class Engine {
   private commands: SlashCatalog;
+  private goals: SessionGoals;
   private mentions = new EnvironmentMentions(() => this.config());
   private terminals = new ClaudeTerminals();
   private uploads = new FilePushReceiver();
@@ -165,6 +168,7 @@ export class Engine {
     private diagnostic: (event: string, fields: any) => void = () => {},
   ) {
     this.commands = new SlashCatalog(store);
+    this.goals = new SessionGoals(store, this.handles, notify);
     for (const e of store.list("localExecutions")) {
       const interrupted = [
         "running",
@@ -390,7 +394,8 @@ export class Engine {
               : type === "thread/started"
                 ? data.thread?.name || this.store.get("localSessions", batch.sessionId).customTitle || data.thread?.preview
                 : undefined;
-          if (typeof candidate === "string" && candidate.trim())
+          if (typeof candidate === "string" && candidate.trim() &&
+              !this.store.get("localSessions", batch.sessionId).goalExecutionId)
             title = candidate;
           notifications.push({
             executionId: key,
@@ -865,7 +870,27 @@ export class Engine {
         return { status: prepared.status, stateVersion: 0 };
       return this.call("execution.start", prepared.payload);
     }
-    if (method === "execution.start") {
+    if (method === "session.goal") {
+      const scope = commandScope.parse(p);
+      const config = this.config();
+      const cwd = await resolveDirectory(config.roots, scope.rootId, scope.relativePath);
+      if (p.goal) {
+        ensure(!this.sessionStarts.has(p.sessionId), "GOAL_BUSY", i18nMessage("goal.busy"), 409);
+        this.sessionStarts.add(p.sessionId);
+      }
+      try {
+        return await this.goals.request(p, cwd, config[scope.runtime] || {});
+      } finally {
+        if (p.goal) this.sessionStarts.delete(p.sessionId);
+      }
+    }
+    if (method === "execution.start" || method === "execution.goalStart") {
+      ensure(method === "execution.goalStart" ? p.goal && !p.workflow && p.session.claudeMode !== "environment" &&
+        !p.message && !p.commandIdentity && !p.mentions?.length && !p.attachments?.length : p.goal === undefined,
+        "GOAL_SCOPE", i18nMessage("goal.scope"), 403);
+      ensure(p.session.runtime !== "claude" || !/^\s*\/goal(?:\s|$)/i.test(p.message),
+        "GOAL_SCOPE", i18nMessage("goal.explicit"), 403);
+      if (p.goal) p = { ...p, goal: parseGoal(p.goal, p.session.runtime) };
       this.ensureStartPermission(p);
       const hash = digest(JSON.stringify(p));
       const previous = this.starts.get(p.operationId);
@@ -939,7 +964,7 @@ export class Engine {
       return Promise.all(
         sessions.map(async (s) => {
           let title = s.title;
-          if (s.nativeId) {
+          if (s.nativeId && !s.goalExecutionId) {
             try {
               if (s.runtime === "claude") {
                 const info = await (await loadClaudeSdk()).getSessionInfo(s.nativeId, { dir: s.cwd });
@@ -1038,6 +1063,8 @@ export class Engine {
           historyError = "环境原生历史读取失败，仅显示事件缓冲。";
         }
       }
+      // 原生摘要可能直接来自目标或评估原因，禁止将它同步到服务端标题索引。
+      if (session.goalExecutionId) title = session.customTitle || session.title;
       if (title && title !== session.title)
         this.store.put("localSessions", { title }, session.id);
       this.flushEvents();
@@ -1095,6 +1122,9 @@ export class Engine {
           .map((e) => this.store.executionRuntimeConfig(e.id))
           .filter(Boolean)
           .at(-1),
+        goalResults: executions.filter(e => e.goalResult).map(e => ({
+          executionId: e.id, goal: e.goalResult,
+        })),
         boardCards: this.store.findBy("boardCards", "sessionId", session.id),
         events: cachedEvents,
         autoApprovalEvents: executions.flatMap(e => e.autoApprovalEvents || []),
@@ -1512,6 +1542,11 @@ export class Engine {
         );
       }
     }
+    if (p.goal) {
+      await this.goals.request({
+        ...commandScope.parse(p.session), sessionId: p.session.id, goal: p.goal,
+      }, cwd, this.config()[p.session.runtime] || {}, true);
+    }
     const attachments = attachmentsSchema.parse(p.attachments || []);
     await validateAttachments(this.files, p.session, attachments);
     let messageWithAttachments = attachmentMessage(p.message, attachments);
@@ -1554,7 +1589,7 @@ export class Engine {
       nativeText: nativeMentionText(messageWithAttachments, mentions, p.session.runtime),
     } : undefined;
     const userData = {
-      text: historyMessage,
+      text: p.goal ? (p.goal.action === "set" ? "/goal " + p.goal.objective : "/goal resume") : historyMessage,
       operationId: p.operationId,
       ...(boardInput ? { nativeText: boardInput.nativeText } : {}),
       ...(attachments.length ? { attachments } : {}),
@@ -1575,8 +1610,13 @@ export class Engine {
         {
           ...p.session,
           cwd,
+          ...(p.goal || old?.goalExecutionId ? { goalExecutionId: p.executionId } : {}),
+          // 相同文本的显式替换也属于新操作，旧设备不能沿用替换前的版本。
+          ...(p.goal?.action === "set" && old?.goal?.present
+            ? { goalRevision: (old.goalRevision ?? 0) + 1 } : {}),
           title:
             old?.title ||
+            (p.goal ? p.session.title : "") ||
             p.message.trim().slice(0, 200) ||
             translate("en", "connector.session.defaultTitle"),
         },
@@ -1619,6 +1659,14 @@ export class Engine {
     // 同一原生工具调用重投时复用发布标识，新调用独立分配。
     const publishOperations = new Map<string, string>();
     const hooks = {
+      goal: (goal: SessionGoal | null) => {
+        if (this.storageFailure || this.closing || p.workflow || !local.goalExecutionId) return;
+        try {
+          this.goals.save(local.id, goal, p.executionId);
+        } catch {
+          this.storageFault();
+        }
+      },
       initialTitleResult: (title: string | null) => {
         if (title === null) {
           this.diagnostic("board.sessionTitle.failed", { sessionId: local.id, executionId: p.executionId });
@@ -1739,6 +1787,9 @@ export class Engine {
       done: (status: string) => {
         if (this.storageFailure || this.closing) return;
         try {
+          const latest = this.store.get("localSessions", local.id);
+          if (latest.goalExecutionId === p.executionId && latest.goal && (p.goal || old?.goal?.present))
+            this.store.put("localExecutions", { goalResult: latest.goal }, p.executionId);
           this.state(p.executionId, status);
         } catch {
           this.storageFault();
@@ -1835,6 +1886,8 @@ export class Engine {
         cwd,
         {
           ...p.session,
+          goalStart: p.goal,
+          managedGoal: p.workflow ? undefined : old?.goal,
           nativeBoardTools: old?.nativeBoardTools,
           nativeLightTools: old?.nativeLightTools,
           initialSessionTitle: !old && p.workflow ? p.initialSessionTitle : undefined,

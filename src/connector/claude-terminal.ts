@@ -11,9 +11,9 @@ import { message } from "../shared/i18n.js";
 import { cliInvocation, hostCli } from "./host-cli.js";
 
 /** 原生客户端将会话按项目分目录存放。通过本地生成的 UUID 检查历史，无需 SDK。 */
-async function hasTranscript(id: string) {
+export async function claudeTranscript(id: string, home?: string) {
   if (!/^[a-f0-9-]{36}$/i.test(id)) return false;
-  const projects = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
+  const projects = join(home || process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
   let folders;
   try {
     folders = await readdir(projects, { withFileTypes: true });
@@ -24,7 +24,7 @@ async function hasTranscript(id: string) {
   for (const folder of folders.filter(entry => entry.isDirectory())) {
     try {
       await access(join(projects, folder.name, id + ".jsonl"));
-      return true;
+      return join(projects, folder.name, id + ".jsonl");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
@@ -91,7 +91,7 @@ export class ClaudeTerminals {
       previous = store.findBy("claudeTerminals", "id", sessionId)[0];
       ensure(!previous || previous.cwd === cwd, "DIRECTORY_MISMATCH", error, 409);
       // 首次输入前退出时客户端不会写会话。复用原生 ID，并按实际历史选择启动方式。
-      resume = !!(previous && await hasTranscript(previous.nativeId));
+      resume = !!(previous && await claudeTranscript(previous.nativeId));
       entry = this.entries.get(sessionId);
       ensure(!entry || entry.cwd === cwd, "DIRECTORY_MISMATCH", error, 409);
     }

@@ -9,7 +9,7 @@ export function slashInput(text: string) {
 }
 
 export const commandCapability = "session-slash-commands-v1";
-export const fixedCommands = ["rename", "resume", "model", "new"] as const;
+export const fixedCommands = ["rename", "resume", "model", "new", "goal"] as const;
 export const commandScope = z.object({
   environmentId: z.string().uuid(),
   runtime: z.enum(["codex", "claude"]),
