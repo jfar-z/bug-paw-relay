@@ -761,6 +761,12 @@ export class CodexRuntime implements RuntimeHandle {
     }
   }
 
+  /** 执行结束后进程仍可能持有线程写权限，已关闭或启动失败的进程不可复用。 */
+  ownsThread(nativeId?: string) {
+    return !!nativeId && this.threadId === nativeId && !this.process.killed &&
+      this.process.exitCode === null && this.process.signalCode === null;
+  }
+
   /** 独立读取不恢复线程。新会话以不存在的 UUID 识别该方法，不创建空线程。 */
   async openGoal(nativeId?: string) {
     await this.call("initialize", {

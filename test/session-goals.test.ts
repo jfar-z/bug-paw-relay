@@ -251,7 +251,18 @@ for (const runtime of ["codex", "claude"]) {
       const count = requests;
       await act("set", previous.revision, { objective: "finish", replace: true, tokenBudget: 750 });
       await until(ended);
-      assert.equal((await get()).goal.status, "complete");
+      const completed = await get();
+      assert.equal(completed.goal.status, "complete");
+      assert.equal(requests, count + 3);
+      // 已达成时原进程仍持有写权限。清除当前目标不能覆盖历史达成记录或发起新一轮。
+      assert.equal(completed.executionId, undefined);
+      const result = await manualSend(service, session.id, manualSendSchema.parse({
+        message: "/goal clear", revision: completed.revision, operationId: randomUUID(),
+      }));
+      assert.equal(result.goal.status, "cleared");
+      assert.equal(result.executionId, undefined);
+      assert.equal((await get()).goal.present, false);
+      assert.equal((await service.sessionHistory(session.id)).goalResults.at(-1).goal.status, "complete");
       assert.equal(requests, count + 3);
     } else {
       badEvaluation = true;

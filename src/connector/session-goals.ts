@@ -73,13 +73,18 @@ export class SessionGoals {
       }
     }
     const initial = this.view(id, scope.runtime);
-    const running = initial.executionId ? this.handles.get(initial.executionId) : undefined;
+    let handle = initial.executionId ? this.handles.get(initial.executionId) : undefined;
+    // Codex 会为历史读取保留最后一个进程。清除目标也要写入线程，另起进程会与它冲突。
+    if (!initial.executionId && scope.runtime === "codex" && local?.goalExecutionId) {
+      const retained = this.handles.get(local.goalExecutionId);
+      if (retained instanceof CodexRuntime && retained.ownsThread(local.nativeId)) handle = retained;
+    }
     let reader: CodexRuntime | undefined;
     try {
       let actual: SessionGoal | null | undefined;
       if (scope.runtime === "codex") {
-        if (running instanceof CodexRuntime) {
-          actual = await running.readGoal();
+        if (handle instanceof CodexRuntime) {
+          actual = await handle.readGoal();
         } else {
           reader = new CodexRuntime({
             event() {}, native() {}, interaction() {}, done() {}, handoff: async () => {},
@@ -89,12 +94,12 @@ export class SessionGoals {
       } else {
         ensure(config.apiKey && config.baseUrl, "CONFIG_REQUIRED",
           message("errors.CONFIG_REQUIRED.configure.the.custom.claude.endpoint.and"), 409);
-        if (!running && !start && action?.action !== "clear") {
+        if (!handle && !start && action?.action !== "clear") {
           const commands = await discoverClaudeCommands(cwd, config);
           ensure(commands.some(c => c.builtin && c.name === "goal"),
             "GOAL_UNSUPPORTED", message("goal.unsupported"), 409);
         }
-        if (local?.nativeId && !running) {
+        if (local?.nativeId && !handle) {
           actual = await readClaudeGoal(local.nativeId, config.home);
           ensure(actual !== undefined || !initial.goal?.present, "GOAL_UNKNOWN", message("goal.unknown"), 409);
           if (actual?.status === "active" && actual.objective === initial.goal?.objective &&
@@ -119,12 +124,12 @@ export class SessionGoals {
       // 未确认的操作不得重放，即使清除后又设置了同一段文字。
       const reserve = () => this.store.put("goalReceipts", { hash, applied: false }, receipt);
       if (action.action === "supplement") {
-        ensure(action.executionId === view.executionId && running?.supplement,
+        ensure(action.executionId === view.executionId && handle?.supplement,
           "GOAL_STALE", message("goal.stale"), 409);
         reserve();
-        await running.supplement(action.text, p.operationId);
+        await handle.supplement(action.text, p.operationId);
       } else if (scope.runtime === "codex") {
-        const client = running instanceof CodexRuntime ? running : reader!;
+        const client = handle instanceof CodexRuntime ? handle : reader!;
         reserve();
         const updated = await client.changeGoal(action);
         if (reader) this.save(id, updated);
@@ -132,7 +137,7 @@ export class SessionGoals {
         // SDK 不支持并行修改同一 transcript。关闭原查询后再在同一原生会话清除。
         ensure(local?.nativeId, "GOAL_UNKNOWN", message("goal.unknown"), 409);
         reserve();
-        if (running) await running.cancel();
+        if (handle) await handle.cancel();
         await clearClaudeGoal(cwd, config, local.nativeId);
         this.save(id, { ...view.goal!, present: false, status: "cleared" });
       }
