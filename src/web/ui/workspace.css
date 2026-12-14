@@ -278,14 +278,18 @@ dialog:has(.ui-jump) {
 .chat .composer {
   border: 1px solid var(--border-strong);
   border-radius: 20px;
-  background: var(--surface);
-  box-shadow: var(--lift);
+  background: var(--surface-soft);
+  box-shadow: 0 2px 4px var(--ui-shadow-tone-8);
+  transition: border-color var(--ui-motion), box-shadow var(--ui-motion);
+}
+@media (hover: hover) {
+  .chat .composer:hover {
+    border-color: color-mix(in srgb, var(--border-strong), var(--secondary) 42%);
+  }
 }
 .chat .composer:focus-within {
   border-color: var(--accent);
-  box-shadow:
-    0 0 0 3px var(--accent-soft),
-    var(--lift);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .composer .ui-button-primary.ui-icon {
   border-radius: 14px;

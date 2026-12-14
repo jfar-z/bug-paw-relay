@@ -1,10 +1,26 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { digest } from "../src/server/security.js";
 import { createApp } from "../src/server/app.js";
+
+/** 两类会话的草稿均随内容伸缩，超出上限只滚动正文。 */
+async function checkComposer(input: Locator, limit: number) {
+  await expect(input).toHaveCSS("resize", "none");
+  const height = () => input.evaluate((node) => node.clientHeight);
+  const initial = await height();
+  await input.fill("第一行\n第二行\n第三行\n第四行");
+  expect(await height()).toBeGreaterThan(initial);
+  expect(await height()).toBeLessThan(limit);
+  await input.fill("一段自动换行的长文本".repeat(300));
+  expect(await height()).toBe(limit);
+  await input.evaluate((node) => { node.scrollTop = 80; });
+  expect(await input.evaluate((node) => node.scrollTop)).toBe(80);
+  await input.clear();
+  expect(await height()).toBe(initial);
+}
 
 /** 隔离索引验证跨页跳转、草稿保留、键盘返回和手机泳道定位。 */
 test("快速跳转、专注阅读、筛选与阶段定位", async ({ page, context }) => {
@@ -72,6 +88,7 @@ test("快速跳转、专注阅读、筛选与阶段定位", async ({ page, conte
     await context.addCookies([{ name: "relay_session", value: cookie, url }]);
     await page.goto(url);
     const draft = page.locator(".composer textarea");
+    await checkComposer(draft, 240);
     await draft.fill("Review");
     await page.locator(".suggest").first().click();
     await expect(draft).toBeFocused();
@@ -96,6 +113,9 @@ test("快速跳转、专注阅读、筛选与阶段定位", async ({ page, conte
     await expect(page.getByRole("option")).toHaveCount(1);
     await search.press("Enter");
     await expect(page).toHaveURL(url + "/#chat/" + session.id);
+    await page.setViewportSize({ width: 390, height: 640 });
+    await checkComposer(page.locator(".mention-input textarea"), 192);
+    await page.setViewportSize({ width: 1440, height: 1000 });
     const sessionSearch = page.getByPlaceholder("搜索会话", { exact: true });
     await sessionSearch.fill("FRONT");
     await expect(page.locator(".session-entry strong")).toBeVisible();

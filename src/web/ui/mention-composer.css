@@ -22,7 +22,6 @@
 .composer.unified-composer .mention-input textarea {
   position: relative;
   display: block;
-  resize: vertical;
   color: transparent;
   caret-color: var(--text);
   -webkit-text-fill-color: transparent;

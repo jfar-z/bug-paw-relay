@@ -1140,9 +1140,6 @@ dialog.closing::backdrop {
   min-width: 0;
   flex: 1;
 }
-.workbench-layout .composer textarea {
-  max-height: 120px;
-}
 /* Markdown 沿用三套主题，宽表格与代码仅在自身容器内滚动。 */
 .workbench-markdown {
   line-height: 1.85;
@@ -1673,7 +1670,6 @@ dialog.closing::backdrop {
 }
 .composer.unified-composer textarea {
   font: inherit;
-  max-height: 120px;
 }
 .composer-hint {
   display: block;
