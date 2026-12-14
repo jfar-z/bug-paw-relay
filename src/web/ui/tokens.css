@@ -194,8 +194,9 @@
   --waypoint: #ffc891;
 }
 
-/* 只有打开消息时间线时才启用深墨黑，欢迎页、近期活动和独立终端沿用原主题。 */
-:root[data-theme="dark"] .split:has(> .chat > :is(.session-messages, .workbench-timeline)) {
+/* 工作台从欢迎到历史就绪始终共用底色，环境端仅覆盖近期活动和消息，保留独立终端原主题。 */
+:root[data-theme="dark"] .workbench-layout,
+:root[data-theme="dark"] .conversations-layout:has(> .chat > :is(.session-landing, .session-messages)) {
   --chat-surface: #111416;
   --chat-sidebar: #191d20;
   --chat-composer: #202629;

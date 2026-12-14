@@ -268,7 +268,7 @@ dialog:has(.ui-jump) {
 .session-list .session-batch-footer {
   background: var(--chat-sidebar, var(--panel));
 }
-.split .chat:has(> :is(.home-center, .session-landing, .empty)) {
+.split .chat:has(> .empty) {
   background: var(--workspace);
 }
 /* 只调整正文和输入文字，保留状态、引用、弹窗和工具控件的颜色。 */

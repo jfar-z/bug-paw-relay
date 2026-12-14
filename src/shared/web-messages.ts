@@ -3045,6 +3045,10 @@ export const webMessages = {
     "zh-CN": "以下是当前页面先前加载的内容，可能不是最新状态。",
     en: "The content below was loaded earlier on this page and may be out of date.",
   },
+  "web.loadingWorkbenchHistory": {
+    "zh-CN": "正在加载会话历史…",
+    en: "Loading conversation history…",
+  },
   "web.loadingSessionHistoryFromTheEnvironment": {
     "zh-CN": "正在从环境端加载会话记录…",
     en: "Loading session history from the environment…",
