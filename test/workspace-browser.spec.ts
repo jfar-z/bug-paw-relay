@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import { digest } from "../src/server/security.js";
 import { createApp } from "../src/server/app.js";
 import { checkSelectedSession } from "./brand-browser.js";
+import { changeServerLanguage } from "./browser-language.js";
+import { commandCapability } from "../src/shared/slash-commands.js";
 
 /** 两类会话的草稿均随内容伸缩，超出上限只滚动正文。 */
 async function checkComposer(input: Locator, limit: number) {
@@ -274,4 +276,147 @@ test("近期活动、跨页定位与置顶例外", async ({ page, context }) => 
     await app.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+/** 用真实会话接口核对发送次数和原文，只替换模型执行与环境对端。 */
+test.describe("移动端回车编辑", () => {
+  test.use({
+    isMobile: true,
+    hasTouch: true,
+    userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36",
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("工作台和环境会话只在轻点发送后提交一条多行消息", async ({ page, context }) => {
+    const dir = await mkdtemp(join(tmpdir(), "relay-mobile-send-"));
+    const options = {
+      dataDir: dir,
+      publicUrl: "http://127.0.0.1",
+      webDir: resolve("dist/web"),
+      secureCookie: false,
+    };
+    const { app, service, store, workbench } = await createApp(options);
+    try {
+      const cookie = randomUUID();
+      store.put("users", { username: "fixture" }, "owner");
+      store.db.prepare("INSERT INTO auth_sessions VALUES(?,?,?)")
+        .run(digest(cookie), "owner", Date.now() + 600000);
+      service.save("models", {
+        name: "Example", model: "fixture", protocol: "responses",
+        baseUrl: "https://example.invalid/v1", apiKey: randomUUID(), maxTokens: 2048,
+      });
+      workbench.run = async () => {};
+      const env = store.put("environments", {
+        name: "Example", approved: true, roots: [],
+        capabilities: ["mentions-v1", commandCapability],
+      });
+      const executions: string[] = [];
+      service.peers.set(env.id, {
+        call: async (method: string, data: { message: string }) => {
+          if (method === "commands.list") return [];
+          if (method === "mentions.search")
+            return { items: [{ kind: "folder", name: "src", path: "/work/src" }] };
+          if (method === "execution.start") {
+            executions.push(data.message);
+            return { status: "running" };
+          }
+          return { events: [], status: "idle", interactions: [] };
+        },
+        close() {},
+      } as any);
+      const directory = { environmentId: env.id, rootId: "root", relativePath: "." };
+      const session = service.createSession({
+        ...directory, title: "Example", runtime: "codex",
+        projectId: service.save("projects", { name: "Example", directories: [directory] }).id,
+        agentId: service.save("agents", { name: "Example" }).id,
+      });
+      const url = (options.publicUrl = await app.listen({ host: "127.0.0.1", port: 0 }));
+      await context.addCookies([{ name: "relay_session", value: cookie, url }]);
+      const sent: string[] = [];
+      page.on("request", request => {
+        if (request.url().endsWith("/send")) sent.push(request.postDataJSON().message);
+      });
+      for (const route of ["workbench", "chat/" + session.id]) {
+        await page.goto(url + "/#" + route);
+        const input = page.locator(".composer textarea");
+        const hint = page.locator(".composer + .footnote");
+        await expect(input).toHaveAttribute("enterkeyhint", "enter");
+        await changeServerLanguage(page, "en");
+        await expect(hint).toHaveText("Enter for a new line · Tap ↑ to send");
+        await expect(page.getByRole("button", { name: "Send", exact: true })).toHaveAttribute("title", "Send");
+        await changeServerLanguage(page, "zh-CN");
+        await expect(hint).toHaveText("回车换行，轻点 ↑ 发送");
+        const send = page.getByRole("button", { name: "发送", exact: true });
+        await input.press("Enter");
+        await expect(input).toHaveValue("\n");
+        await expect(send).toBeDisabled();
+        if (route === "workbench") {
+          await page.locator(".composer input[type=file]").setInputFiles({
+            name: "sample.png", mimeType: "image/png",
+            buffer: await page.locator(".composer").screenshot(),
+          });
+          await expect(page.getByText("已附加 1 张图片")).toBeVisible();
+        } else {
+          await input.fill("/new");
+          await expect(page.getByRole("option", { name: /new/ })).toBeVisible();
+          await input.press("Enter");
+          await expect(input).toHaveValue("/new\n");
+          await expect(page.getByText("作为普通文本发送")).toBeVisible();
+          await input.fill("@");
+          await expect(page.getByRole("option", { name: /src/ })).toBeVisible();
+          await input.press("Enter");
+          await expect(input).toHaveValue("@src ");
+          // 部分软键盘只提供可取消的换行编辑事件。
+          await input.fill("@");
+          await expect(page.getByRole("option", { name: /src/ })).toBeVisible();
+          expect(await input.evaluate(node => node.dispatchEvent(new InputEvent("beforeinput", {
+            inputType: "insertLineBreak", cancelable: true, bubbles: true,
+          })))).toBe(false);
+          await expect(input).toHaveValue("@src ");
+        }
+        await input.fill("甲中乙");
+        await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+        await expect(input).toHaveValue("甲中乙");
+        await input.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(1, 2));
+        await input.press("Enter");
+        await expect(input).toHaveValue("甲\n乙");
+        await input.fill("甲乙");
+        await input.press("ArrowLeft");
+        await input.press("Enter");
+        await page.setViewportSize({ width: 844, height: 390 });
+        await input.press("Enter");
+        await expect(input).toHaveValue("甲\n\n乙");
+        await expect(input).toBeFocused();
+        await page.keyboard.insertText("丙");
+        await expect(input).toHaveValue("甲\n\n丙乙");
+        await expect(send).toBeInViewport({ ratio: 1 });
+        // 模拟横屏键盘缩小可视视口，布局视口宽高保持不变。
+        await page.evaluate(() => {
+          Object.defineProperty(visualViewport, "height", { configurable: true, value: 190 });
+          visualViewport!.dispatchEvent(new Event("resize"));
+        });
+        await expect(input).toBeInViewport({ ratio: 1 });
+        expect(await send.evaluate(node => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(190);
+        await expect(send).toBeInViewport({ ratio: 1 });
+        await page.evaluate(() => Reflect.deleteProperty(visualViewport!, "height"));
+        await page.setViewportSize({ width: 390, height: 844 });
+        if (route === "workbench") {
+          expect(store.list("workbench")).toHaveLength(0);
+          await expect(page.getByText("已附加 1 张图片")).toBeVisible();
+        }
+        expect(executions).toHaveLength(0);
+        expect(sent).toHaveLength(0);
+        await send.tap();
+        await expect(input).toHaveValue("");
+        await expect(page.locator(".messages .user-message")).toHaveCount(1);
+        expect(sent.splice(0)).toEqual(["甲\n\n丙乙"]);
+      }
+      expect(store.list("workbench")[0].transcript).toEqual([{ role: "user", text: "甲\n\n丙乙" }]);
+      expect(executions).toEqual(["甲\n\n丙乙"]);
+    } finally {
+      await page.close();
+      await app.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

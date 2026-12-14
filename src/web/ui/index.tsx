@@ -9,6 +9,7 @@ import React, {
 import { Search, X, ChevronDown, CircleAlert, Copy } from "lucide-react";
 import type { Components, ExtraProps } from "react-markdown";
 import {
+  isMobileComposer,
   Button as BaseButton,
   Select as BaseSelect,
   Modal as BaseModal,
@@ -254,6 +255,7 @@ export function Textarea({
 }) {
   return (
     <textarea
+      enterKeyHint={variant === "composer" && isMobileComposer ? "enter" : undefined}
       {...props}
       className={`ui-input ui-textarea${variant === "code" ? " mono" : variant === "composer" ? " ui-composer-input" : ""}`}
     />
@@ -808,6 +810,7 @@ export {
   permissionLabel,
   runtimes,
   composerKeyDown,
+  isMobileComposer,
 } from "./primitives.js";
 export { Dialog as Modal, Checkbox as Check };
 export { api } from "../api.js";

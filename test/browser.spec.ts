@@ -884,7 +884,7 @@ $5 和 $10，(普通) [普通]，$\unknowncommand$，\(未闭合，$z_i$。` +
       );
     }
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const key of ["Shift+Enter", "Control+Enter", "Meta+Enter"]) {
+    for (const key of ["Shift+Enter", "Control+Enter", "Meta+Enter", "Alt+Enter"]) {
       await input.fill("前后");
       await input.press("ArrowLeft");
       await input.press(key);

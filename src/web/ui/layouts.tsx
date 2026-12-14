@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { isMobileComposer } from "./primitives.js";
 import type {
   ComponentProps,
   CSSProperties,
@@ -66,13 +68,46 @@ export function WorkspaceLayout({
 export function ConversationPane(props: BoxProps) {
   return <section {...props} className="chat" />;
 }
+/** 键盘弹出时使用可视视口高度；卸载后还原，避免影响其他页面。 */
+function useComposerViewport() {
+  useEffect(() => {
+    if (!isMobileComposer) return;
+    const viewport = window.visualViewport;
+    const update = () => {
+      document.documentElement.style.setProperty(
+        "--composer-height",
+        `${viewport?.height ?? innerHeight}px`,
+      );
+      document.documentElement.style.setProperty(
+        "--composer-top",
+        `${viewport?.offsetTop ?? 0}px`,
+      );
+    };
+    update();
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    return () => {
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      document.documentElement.style.removeProperty("--composer-height");
+      document.documentElement.style.removeProperty("--composer-top");
+    };
+  }, []);
+}
+
 /** 两类会话统一在输入框外显示快捷键，上传事件只绑定到输入框。 */
 export function Composer(props: BoxProps) {
   useLocale();
+  useComposerViewport();
+
   return (
     <>
-      <div {...props} className="composer unified-composer" />
-      <p className="footnote">{t("web.enterToSendShiftCtrlEnterForANew")}</p>
+      <div {...props} className="composer unified-composer" data-mobile={isMobileComposer} />
+      <p className="footnote">
+        {t(isMobileComposer ? "web.mobileComposerHint" : "web.enterToSendShiftCtrlEnterForANew")}
+      </p>
     </>
   );
 }
@@ -126,15 +161,14 @@ export function NoWrap({ children }: { children: ReactNode }) {
 }
 /** 全局导航框架只暴露已确认的抽屉与收起状态。 */
 export function AppShell({
-  workbench,
   drawer,
   collapsed,
   ...props
-}: BoxProps & { workbench: boolean; drawer: boolean; collapsed: boolean }) {
+}: BoxProps & { drawer: boolean; collapsed: boolean }) {
   return (
     <div
       {...props}
-      className={`shell${workbench ? " workbench-shell" : ""}${drawer ? " drawer" : ""}${collapsed ? " rail-collapsed" : ""}`}
+      className={`shell${drawer ? " drawer" : ""}${collapsed ? " rail-collapsed" : ""}`}
     />
   );
 }

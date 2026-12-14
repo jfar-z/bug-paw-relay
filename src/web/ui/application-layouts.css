@@ -1266,14 +1266,46 @@ dialog.closing::backdrop {
   list-style: none;
   padding-left: 4px;
 }
-@media (max-width: 759px) {
-  .workbench-shell {
-    position: fixed;
-    top: var(--workbench-top, 0px);
-    left: 0;
-    right: 0;
-    height: var(--workbench-height, 100dvh);
+/* 软键盘只缩小可视视口时，两类会话在横屏和平板上也要保留发送区。 */
+.shell:has(.composer[data-mobile="true"]) {
+  position: fixed;
+  top: var(--composer-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--composer-height, 100dvh);
+  grid-template-rows: minmax(0, 1fr);
+}
+.composer[data-mobile="true"] {
+  --ui-control: 44px;
+}
+/* 横屏键盘占据大半屏幕时，优先展示光标与发送栏，正文在输入框内滚动。 */
+.shell:has(.composer[data-mobile="true"]) > .main {
+  container: composing / size;
+}
+.chat:has(.composer[data-mobile="true"]) {
+  justify-content: flex-end;
+}
+@container composing (max-height: 300px) {
+  .topbar:has(~ .content .composer:focus-within) {
+    display: none;
   }
+}
+@container composing (max-height: 420px) {
+  .split .chat {
+    padding-block: 2px;
+  }
+  .chat .composer.unified-composer {
+    padding-block: 4px;
+  }
+  .chat .composer > .note {
+    padding-block: 0;
+  }
+  .chat .composer .ui-composer-input {
+    min-height: 1lh;
+    max-height: min(30dvh, calc(100cqh - 122px));
+  }
+}
+@media (max-width: 759px) {
   .workbench-layout .chat {
     padding: 12px 12px max(8px, env(safe-area-inset-bottom));
   }

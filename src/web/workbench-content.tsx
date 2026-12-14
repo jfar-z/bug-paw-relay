@@ -341,34 +341,6 @@ export function WorkbenchMessages({ children }: { children: ReactNode }) {
   );
 }
 
-/** 键盘弹出时使用可视视口高度；卸载后还原，避免影响其他页面。 */
-export function useWorkbenchViewport() {
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    const update = () => {
-      document.documentElement.style.setProperty(
-        "--workbench-height",
-        `${viewport?.height ?? innerHeight}px`,
-      );
-      document.documentElement.style.setProperty(
-        "--workbench-top",
-        `${viewport?.offsetTop ?? 0}px`,
-      );
-    };
-    update();
-    viewport?.addEventListener("resize", update);
-    viewport?.addEventListener("scroll", update);
-    window.addEventListener("resize", update);
-    return () => {
-      viewport?.removeEventListener("resize", update);
-      viewport?.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-      document.documentElement.style.removeProperty("--workbench-height");
-      document.documentElement.style.removeProperty("--workbench-top");
-    };
-  }, []);
-}
-
 /** 相邻工具组成可折叠活动段；后续文本出现时切换组件身份，清除此前展开状态。 */
 export function WorkbenchReply({ message }: { message: any }) {
   useLocale();

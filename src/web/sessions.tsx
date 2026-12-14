@@ -11,6 +11,7 @@ import {
   Metadata,
   NavigationButton,
   ConversationPane,
+  isMobileComposer,
   Composer,
   Row,
 } from "./ui/index.js";
@@ -1847,7 +1848,7 @@ export function Sessions({
                     variant="primary"
 
                     aria-label={tr("web.send")}
-                    title={tr("web.sendEnter")}
+                    title={tr(isMobileComposer ? "web.send" : "web.sendEnter")}
                     disabled={
                       deletedAgent ||
                       configuring ||

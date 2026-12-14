@@ -2,9 +2,9 @@ import { commandRows, type Catalog } from "./slash-commands.js";
 import { Textarea } from "./ui/index.js";
 import { caughtFeedback, feedback, type UiFeedback } from "./locale.js";
 import { t as tr, useLocale, displayError } from "./locale.js";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { File, Folder, Sparkles, Columns3 } from "lucide-react";
-import { api, composerKeyDown } from "./ui/index.js";
+import { api, composerKeyDown, isMobileComposer } from "./ui/index.js";
 import {
   editMentions,
   mentionQuery,
@@ -194,6 +194,20 @@ export function MentionComposer({
       ),
     );
   };
+  // 部分软键盘只触发 beforeinput，没有可识别的 Enter 键盘事件。
+  const confirmReference = useEffectEvent((event: InputEvent) => {
+    if (event.inputType !== "insertLineBreak" || event.isComposing || composing) return;
+    if (event.cancelable && open && items[index]) {
+      event.preventDefault();
+      choose(items[index]);
+    }
+  });
+  useEffect(() => {
+    const node = input.current;
+    if (!node || !isMobileComposer) return;
+    node.addEventListener("beforeinput", confirmReference);
+    return () => node.removeEventListener("beforeinput", confirmReference);
+  }, []);
   const parts: React.ReactNode[] = [];
   let from = 0;
   for (const m of mentions) {
@@ -401,6 +415,8 @@ export function MentionComposer({
                 return;
               }
               if (e.key === "Enter" || e.key === "Tab") {
+                // 移动端没有可确认的候选时，回车仍可继续分段。
+                if (e.key === "Enter" && !items[index] && isMobileComposer) return;
                 e.preventDefault();
                 if (!e.repeat && items[index]) choose(items[index]);
                 return;

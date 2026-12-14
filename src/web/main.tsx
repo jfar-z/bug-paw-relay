@@ -28,6 +28,7 @@ import {
   BoardLayout,
   Textarea,
   ConversationPane,
+  isMobileComposer,
   Composer,
   FileInput,
 } from "./ui/index.js";
@@ -118,7 +119,6 @@ import {
   WorkbenchReply,
   CopyMessage,
   WorkbenchMessages,
-  useWorkbenchViewport,
 } from "./workbench-content.js";
 import "katex/dist/katex.min.css";
 import "./ui/foundation.css";
@@ -596,7 +596,6 @@ function App() {
       value={{ username: auth.username, avatar: auth.avatar || "" }}
     >
       <AppShell
-        workbench={page === "workbench"}
         drawer={drawer}
         collapsed={railCollapsed}
         data-focus={focused}
@@ -2403,7 +2402,6 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const [revision, setRevision] = useState(0);
-  useWorkbenchViewport();
   const [draft, setDraft] = useState("");
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
@@ -3132,7 +3130,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
                 variant="primary"
 
                 aria-label={tr("web.send")}
-                title={tr("web.sendEnter")}
+                title={tr(isMobileComposer ? "web.send" : "web.sendEnter")}
                 disabled={!canSend}
                 onClick={() => void send()}
               >

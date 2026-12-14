@@ -2374,6 +2374,10 @@ export const webMessages = {
     "zh-CN": "发送（Enter）",
     en: "Send (Enter)",
   },
+  "web.mobileComposerHint": {
+    "zh-CN": "回车换行，轻点 ↑ 发送",
+    en: "Enter for a new line · Tap ↑ to send",
+  },
   "web.enterToSendShiftCtrlEnterForANew": {
     "zh-CN": "Enter 发送 · Shift / Ctrl / ⌘ + Enter 换行",
     en: "Enter to send · Shift / Ctrl / ⌘ + Enter for a new line",

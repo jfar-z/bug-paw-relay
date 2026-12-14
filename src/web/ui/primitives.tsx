@@ -765,7 +765,14 @@ export function PermissionSelect({
   );
 }
 
-/** Enter 发送；组合键显式换行，避免输入法选词或长按造成误发送。 */
+/** 设备判定独立于窗口宽度和外接键盘。iPadOS 使用桌面站点时会自报为 Mac。 */
+export const isMobileComposer =
+  typeof window !== "undefined" &&
+  (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) ||
+    (navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse) and (hover: none)").matches));
+
+/** 移动端普通回车交给文本框原生编辑，组合键仍显式换行。 */
 export function composerKeyDown(
   event: React.KeyboardEvent<HTMLTextAreaElement>,
   send: () => void,
@@ -778,8 +785,10 @@ export function composerKeyDown(
     event.keyCode === 229
   )
     return;
+  const modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+  if (!modified && isMobileComposer) return;
   event.preventDefault();
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+  if (modified) {
     const node = event.currentTarget;
     caret(node.selectionStart + 1);
     change(
