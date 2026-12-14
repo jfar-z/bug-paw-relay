@@ -2287,8 +2287,22 @@ test("项目环境简称、跨环境筛选与新建目标", async ({ browser }) 
     await expect(note).toContainText("家庭服务器 · 开发电脑");
     await page.keyboard.press("Escape");
     await expect(mixed).not.toHaveAttribute("open");
+    // 触控上下文也能收到真实鼠标悬停，切回触摸后项目行不能残留底色。
+    const heading = single.locator("summary");
+    const transparent = "rgba(0, 0, 0, 0)";
+    await heading.locator("strong").hover();
+    await expect(heading).not.toHaveCSS("background-color", transparent);
+    await heading.locator("strong").tap();
+    await expect(single).toHaveAttribute("open", "");
+    await expect(heading).toHaveCSS("background-color", transparent);
+    await heading.press("Enter");
     await mixed.locator("summary").press("Enter");
-    await expect(mixed.locator(".session-entry").filter({ hasText: "Release" }).locator(".ui-info-subtle")).toHaveText("开发电脑");
+    const release = mixed.locator(".session-entry").filter({ hasText: "Release" });
+    await expect(release.locator(".ui-info-subtle")).toHaveText("开发电脑");
+    await release.locator("strong").hover();
+    await expect(release).not.toHaveCSS("background-color", transparent);
+    await page.mouse.move(600, 400);
+    await expect(release).toHaveCSS("background-color", transparent);
     await sidebar.screenshot({ path: ".vibe/audit/environment-labels.png" });
     expect(await mixed.locator("summary").evaluate(el => el.clientHeight)).toBe(44);
     const filter = button("筛选项目或环境");

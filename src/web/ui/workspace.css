@@ -344,11 +344,9 @@ dialog:has(.ui-jump) {
 .session-entry:has(> .session.active) > .ui-menu .ui-icon {
   color: inherit;
 }
-@media (hover: hover) {
-  .session-list .project-group > summary:hover,
-  .session-entry:hover:not(:has(> .session.active)) {
-    background: var(--surface-hover);
-  }
+.session-list:not([data-touch]) .project-group > summary:hover,
+.session-list:not([data-touch]) .session-entry:hover:not(:has(> .session.active)) {
+  background: var(--surface-hover);
 }
 .workbench-search-row .ui-button.btn {
   background: var(--accent-soft);

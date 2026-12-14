@@ -890,6 +890,10 @@ export function SessionSidebar({
       <aside
         ref={ref}
         className="session-list"
+        onPointerOverCapture={(event) => {
+          // 触屏电脑连接鼠标时仍可能报告 hover: none，仅过滤实际触摸产生的悬停。
+          event.currentTarget.toggleAttribute("data-touch", event.pointerType === "touch");
+        }}
         role={mobile && open ? "dialog" : undefined}
         aria-label={label}
         aria-modal={mobile && open ? true : undefined}
