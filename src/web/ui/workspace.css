@@ -262,11 +262,24 @@ dialog:has(.ui-jump) {
 }
 /* 对话阅读区与操作区共用视觉中心线。 */
 .split .chat {
-  background: var(--sheet);
+  background: var(--chat-surface, var(--sheet));
 }
-.split .chat:has(.home-center),
-.split .chat:has(> .empty) {
+.split > .session-list,
+.session-list .session-batch-footer {
+  background: var(--chat-sidebar, var(--panel));
+}
+.split .chat:has(> :is(.home-center, .session-landing, .empty)) {
   background: var(--workspace);
+}
+/* 只调整正文和输入文字，保留状态、引用、弹窗和工具控件的颜色。 */
+.chat-heading h2,
+.message > :is(.prose, .workbench-markdown),
+.chat .composer > textarea,
+.chat .mention-highlight {
+  color: var(--chat-text, var(--text));
+}
+.message .workbench-markdown a:not(blockquote a) {
+  color: var(--text);
 }
 .chat-heading h2 {
   font-size: 17px;
@@ -278,7 +291,7 @@ dialog:has(.ui-jump) {
 .chat .composer {
   border: 1px solid var(--border-strong);
   border-radius: 20px;
-  background: var(--surface-soft);
+  background: var(--chat-composer, var(--surface-soft));
   box-shadow: 0 2px 4px var(--ui-shadow-tone-8);
   transition: border-color var(--ui-motion), box-shadow var(--ui-motion);
 }
@@ -295,7 +308,7 @@ dialog:has(.ui-jump) {
   border-radius: 14px;
 }
 .message.user-message > :is(.prose, .workbench-markdown) {
-  background: var(--accent-soft);
+  background: var(--chat-bubble, var(--accent-soft));
   border-radius: 10px 4px 10px 10px;
 }
 .message-identity {

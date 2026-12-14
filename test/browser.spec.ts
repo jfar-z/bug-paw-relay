@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { digest } from "../src/server/security.js";
-import { checkSessionDrawer, checkLongChatTitle } from "./brand-browser.js";
+import { checkDeepInkChat, checkSessionDrawer, checkLongChatTitle } from "./brand-browser.js";
 import { test, expect } from "@playwright/test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -837,6 +837,7 @@ $5 和 $10，(普通) [普通]，$\unknowncommand$，\(未闭合，$z_i$。` +
     const wideFormula = messages.locator(".session-math-display").last();
     for (const theme of ["light", "dark", "bug"]) {
       await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      if (theme === "dark") await checkDeepInkChat(page);
       await wideFormula.scrollIntoViewIfNeeded();
       expect(await wideFormula.evaluate(node => {
         node.scrollLeft = node.scrollWidth;

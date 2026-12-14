@@ -242,6 +242,13 @@ test("近期活动、跨页定位与置顶例外", async ({ page, context }) => 
     await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
     for (const theme of ["light", "dark", "bug"]) {
       await page.locator("html").evaluate((el, t) => el.dataset.theme = t, theme);
+      // 工作台与近期活动共用工作区底色，列表卡片独立保留表面色。
+      const workspace = await page.locator("body").evaluate(el => getComputedStyle(el).backgroundColor);
+      await expect(page.locator(".chat")).toHaveCSS("background-color", workspace);
+      if (theme === "dark") {
+        expect(workspace).toBe("rgb(22, 27, 32)");
+        await expect(page.locator(".session-recent-list")).toHaveCSS("background-color", "rgb(35, 43, 48)");
+      }
       await page.screenshot({ path: ".vibe/recent-en-" + theme + ".png", animations: "disabled" });
       expect(await page.locator(".session-landing").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }

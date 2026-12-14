@@ -2,7 +2,7 @@ import { translate } from "../src/shared/i18n.js";
 import { changeServerLanguage } from "./browser-language.js";
 import { workflowPrompt } from "../src/shared/stage-handoff.js";
 import { createServer } from "node:net";
-import { checkSessionDrawer, checkLongChatTitle } from "./brand-browser.js";
+import { checkDeepInkChat, checkSessionDrawer, checkLongChatTitle } from "./brand-browser.js";
 import { test, expect } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -593,6 +593,7 @@ test("环境会话即时回显、流式工具、刷新恢复、批量归档删�
           (node, value) => node.setAttribute("data-theme", value),
           theme,
         );
+      if (theme === "dark") await checkDeepInkChat(page);
       const bubble = await page
         .locator(".user-message > .workbench-markdown")
         .first()
@@ -828,11 +829,17 @@ test("环境会话即时回显、流式工具、刷新恢复、批量归档删�
     nativeHistory = [];
     snapshotStatus = "idle";
     await page.goto(base + "/#chat/" + second.id);
+    await page.locator("html").evaluate(el => el.dataset.theme = "dark");
     await page.getByLabel("发送给环境 Agent").fill("验证 Claude 工具");
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await expect(
       page.locator(".messages").getByText("验证 Claude 工具", { exact: true }),
     ).toBeVisible();
+    const echo = page.locator(".user-message > .workbench-markdown");
+    await expect(echo).toHaveCSS("background-color", "rgb(28, 53, 50)");
+    await expect(echo).toHaveCSS("color", "rgb(230, 232, 234)");
+    // 回显时执行可能还未派发，等 Claude 新回合启动后再向当前连接注入增量。
+    await expect.poll(() => executionId !== originalExecution && service.execution(executionId).state).toBe("running");
     const stream = (event: any) => emit("stream_event", { event });
     emit("user", { text: "验证 Claude 工具" });
     stream({ type: "message_start", message: { id: "m" } });
@@ -849,6 +856,7 @@ test("环境会话即时回显、流式工具、刷新恢复、批量归档删�
     await expect(
       page.locator(".messages").getByText("正在读取", { exact: true }),
     ).toBeVisible();
+    await checkDeepInkChat(page);
     emit("assistant", {
       type: "assistant",
       message: {

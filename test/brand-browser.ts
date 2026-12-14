@@ -1,5 +1,18 @@
 import { expect, type Page } from "@playwright/test";
 
+/** 以实际渲染色校验两类会话，避免全局主题正确但正文、输入区或移动抽屉仍使用旧色。 */
+export async function checkDeepInkChat(page: Page) {
+  const bubble = page.locator(".user-message > :is(.prose, .workbench-markdown)").first();
+  const reply = page.locator(".message:not(.user-message) > .workbench-markdown").last();
+  await expect(page.locator(".chat")).toHaveCSS("background-color", "rgb(17, 20, 22)");
+  await expect(page.locator(".session-list")).toHaveCSS("background-color", "rgb(25, 29, 32)");
+  await expect(page.locator(".chat .composer")).toHaveCSS("background-color", "rgb(32, 38, 41)");
+  await expect(bubble).toHaveCSS("background-color", "rgb(28, 53, 50)");
+  for (const text of [page.locator(".chat-heading h2"), bubble, reply]) {
+    await expect(text).toHaveCSS("color", "rgb(230, 232, 234)");
+  }
+}
+
 /** 验证真实移动抽屉的可用宽度、背景保留、焦点循环及关闭恢复。 */
 export async function checkSessionDrawer(page: Page, trigger: string) {
   const sidebar = page.locator(".session-list");
