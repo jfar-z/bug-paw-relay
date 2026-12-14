@@ -4,6 +4,7 @@ import type {
   KeyboardEvent,
   ReactNode,
 } from "react";
+import { t, useLocale } from "../locale.js";
 
 /** 页面组合只传结构与状态，禁止传入任意视觉样式。 */
 type BoxProps = Omit<ComponentProps<"div">, "className" | "style">;
@@ -65,9 +66,15 @@ export function WorkspaceLayout({
 export function ConversationPane(props: BoxProps) {
   return <section {...props} className="chat" />;
 }
-/** 输入区统一外壳，上传事件和业务状态由页面传入。 */
+/** 两类会话统一在输入框外显示快捷键，上传事件只绑定到输入框。 */
 export function Composer(props: BoxProps) {
-  return <div {...props} className="composer unified-composer" />;
+  useLocale();
+  return (
+    <>
+      <div {...props} className="composer unified-composer" />
+      <p className="footnote">{t("web.enterToSendShiftCtrlEnterForANew")}</p>
+    </>
+  );
 }
 /** 看板列数是数据布局参数，不允许页面注入其他内联样式。 */
 export function BoardLayout({

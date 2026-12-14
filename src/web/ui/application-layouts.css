@@ -1089,7 +1089,7 @@ dialog.closing::backdrop {
 .workbench-layout .composer {
   margin-top: 12px;
 }
-.workbench-layout .footnote {
+.chat .footnote {
   flex: none;
 }
 .workbench-timeline {
@@ -1330,7 +1330,7 @@ dialog.closing::backdrop {
     flex-direction: column;
     gap: 4px;
   }
-  .workbench-layout .footnote {
+  .chat .footnote {
     font-size: 10px;
     margin-top: 5px;
   }
@@ -1670,12 +1670,6 @@ dialog.closing::backdrop {
 }
 .composer.unified-composer textarea {
   font: inherit;
-}
-.composer-hint {
-  display: block;
-  margin-top: 6px;
-  color: var(--secondary);
-  font-size: 11px;
 }
 @media (max-width: 760px) {
   .composer.unified-composer {

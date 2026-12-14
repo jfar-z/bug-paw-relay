@@ -1867,9 +1867,6 @@ export function Sessions({
                   {tr("web.permission.fullUnavailableSaved")}
                 </p>
               )}
-              <small className="composer-hint">
-                {tr("web.enterToSendShiftCtrlEnterForANew")}
-              </small>
             </Composer>
             </>
             )}

@@ -3141,7 +3141,6 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
             </Row>
           </div>
         </Composer>
-        <p className="footnote">{tr("web.enterToSendShiftCtrlEnterForANew")}</p>
       </ConversationPane>
     </WorkspaceLayout>
   );

@@ -16,6 +16,14 @@ async function checkComposer(input: Locator, limit: number) {
   expect(await height()).toBeLessThan(limit);
   await input.fill("一段自动换行的长文本".repeat(300));
   expect(await height()).toBe(limit);
+  // 长草稿达到上限后，快捷键仍应在输入框外的下方居中显示。
+  const hint = input.page().locator(".composer + .footnote");
+  await expect(hint).toHaveText("Enter 发送 · Shift / Ctrl / ⌘ + Enter 换行");
+  await expect(hint).toHaveCSS("text-align", "center");
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  expect(await hint.evaluate((node) =>
+    node.getBoundingClientRect().top >= node.previousElementSibling!.getBoundingClientRect().bottom
+  )).toBe(true);
   await input.evaluate((node) => { node.scrollTop = 80; });
   expect(await input.evaluate((node) => node.scrollTop)).toBe(80);
   await input.clear();
