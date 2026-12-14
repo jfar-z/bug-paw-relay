@@ -67,6 +67,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ArrowRight,
+  LoaderCircle,
   LocateFixed,
   Columns3,
   PanelsTopLeft,
@@ -2398,6 +2399,9 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
   const filteredSessions = sessions.filter(w => w.title.toLowerCase().includes(search.trim().toLowerCase()));
   const [snapshot, setCurrent] = useState<any>(null);
   const current = snapshot?.id === selected ? snapshot : null;
+  const [historyError, setHistoryError] = useState<UiFeedback>("");
+  // 在绘制新目标之前清除上一会话的首读错误，慢响应仍由轮询的取消标记隔离。
+  useLayoutEffect(() => setHistoryError(""), [selected]);
   const sending = useRef(false);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -2440,6 +2444,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
+    let loaded = !!current;
     let delay = 1200;
     // 串行读取当前会话，避免慢网络请求重叠及旧快照覆盖新状态。
     const load = async () => {
@@ -2447,13 +2452,18 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
       try {
         const value = await api("/workbench/" + selected);
         if (!cancelled) {
+          loaded = true;
+          setHistoryError("");
           setCurrent((old: any) =>
             old?.id === value.id && old.version > value.version ? old : value,
           );
           if (["running", "resuming"].includes(value.status)) delay = 750;
         }
       } catch (e) {
-        if (!cancelled) onError(caughtFeedback(e as Error));
+        if (cancelled) return;
+        // 首次读取失败留在消息区，后台刷新失败沿用全局提示，不遮住已有正文。
+        if (loaded) onError(caughtFeedback(e));
+        else setHistoryError(caughtFeedback(e));
       }
     };
     const stop = pollVisible(load, () => delay);
@@ -2547,6 +2557,17 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
       setActionError(caughtFeedback(error as Error));
     }
   };
+  const listToggle = (
+    <Button
+      placement="sidebar-toggle"
+      shape="icon"
+      aria-label={tr("web.workbenchSessionList")}
+      title={tr("web.workbenchSessionList")}
+      onClick={() => setList(true)}
+    >
+      <PanelLeft aria-hidden="true" />
+    </Button>
+  );
   return (
     <WorkspaceLayout kind="workbench" open={list}>
       {sessionAction && (
@@ -2673,7 +2694,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
         )}
       </SessionSidebar>
       <ConversationPane>
-        {!current && (
+        {!selected && (
           <div className="chat-heading welcome-heading">
             <div>
               <h2>{tr("web.newSession")}</h2>
@@ -2701,31 +2722,13 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
             </Row>
           </div>
         )}
-        {!current && (<Button
-          placement="sidebar-toggle"
-          shape="icon"
-
-          aria-label={tr("web.workbenchSessionList")}
-          title={tr("web.workbenchSessionList")}
-          onClick={() => setList(true)}
-        >
-          <PanelLeft aria-hidden="true" />
-        </Button>)}
+        {!selected && listToggle}
         {current ? (
           <>
             <ConversationHeader
               title={current.title}
               summary={`${models.find((m: any) => m.id === current.modelId)?.name || ""} · ${current.permission === "full" ? tr("web.fullAccess") : tr("web.ask")}`}
-              navigation={<Button
-          placement="sidebar-toggle"
-          shape="icon"
-
-          aria-label={tr("web.workbenchSessionList")}
-          title={tr("web.workbenchSessionList")}
-          onClick={() => setList(true)}
-        >
-          <PanelLeft aria-hidden="true" />
-        </Button>}
+              navigation={listToggle}
               status={current.archivedAt ? <Badge>{tr("web.archived")}</Badge> : <Status value={current.status} />}
               actions={<>
 <ActionMenu
@@ -2912,6 +2915,26 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
                 </div>
               )}
             </WorkbenchMessages>
+          </>
+        ) : selected ? (
+          <>
+            <ConversationHeader
+              title={sessions.find(w => w.id === selected)?.title || tr("web.workbench")}
+              summary={tr("web.platformAssistant")}
+              navigation={listToggle}
+              status={null}
+              actions={null}
+            />
+            <div className="messages">
+              {historyError ? (
+                <ErrorBox error={historyError} />
+              ) : (
+                <div className="session-history-loading" role="status">
+                  <LoaderCircle className="spin" size={20} aria-hidden="true" />
+                  <span>{tr("web.loadingWorkbenchHistory")}</span>
+                </div>
+              )}
+            </div>
           </>
         ) : (
           <div className="home-center workbench-welcome">

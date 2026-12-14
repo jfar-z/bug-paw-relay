@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -169,6 +169,129 @@ test("快速跳转、专注阅读、筛选与阶段定位", async ({ page, conte
   }
 });
 
+/** 未选、等待和已打开的会话使用同一组底色，近期活动不应出现输入框。 */
+async function checkSurfaces(page: Page, theme: string, composer = true) {
+  const [panel, surface, field] = {
+    light: ["251, 252, 251", "255, 255, 255", "233, 239, 237"],
+    dark: ["25, 29, 32", "17, 20, 22", "32, 38, 41"],
+    bug: ["252, 249, 243", "255, 254, 250", "239, 236, 227"],
+  }[theme]!;
+  await expect(page.locator(".session-list")).toHaveCSS("background-color", `rgb(${panel})`);
+  await expect(page.locator(".chat")).toHaveCSS("background-color", `rgb(${surface})`);
+  const input = page.locator(".chat .composer");
+  if (composer) await expect(input).toHaveCSS("background-color", `rgb(${field})`);
+  else await expect(input).toHaveCount(0);
+}
+
+test("工作台首读、切换、迟到响应和失败恢复", async ({ page, context }) => {
+  const dir = await mkdtemp(join(tmpdir(), "relay-history-"));
+  const options = { dataDir: dir, publicUrl: "http://127.0.0.1", webDir: resolve("dist/web"), secureCookie: false };
+  const { app, store, service } = await createApp(options);
+  try {
+    service.saveLanguage({ preference: "zh-CN" });
+    const cookie = randomUUID();
+    store.put("users", { username: "fixture" }, "owner");
+    store.db.prepare("INSERT INTO auth_sessions VALUES(?,?,?)")
+      .run(digest(cookie), "owner", Date.now() + 600000);
+    const model = store.put("models", { name: "Example", model: "test", protocol: "responses", baseUrl: "https://example.invalid/v1" });
+    const [a, b, c, empty] = ["A", "B", "C", "Empty"].map(title => store.put("workbench", {
+      title, modelId: model.id, permission: "ask", status: "idle", history: [],
+      transcript: title === "Empty" ? [] : [{ role: "user", text: "Message " + title }],
+    }));
+    const url = (options.publicUrl = await app.listen({ host: "127.0.0.1", port: 0 }));
+    await context.addCookies([{ name: "relay_session", value: cookie, url }]);
+    const welcome = page.locator(".workbench-welcome");
+    const loading = page.locator(".messages").getByRole("status").filter({ hasText: /加载会话历史|Loading conversation history/ });
+    const error = page.locator(".messages").getByRole("alert");
+    const messages = page.locator(".message .prose");
+    const open = (title: string) => page.locator(".session").getByText(title, { exact: true }).click();
+    const endpoint = (id: string) => url + "/api/workbench/" + id;
+    // 只拦下一次详情请求，放行后继续使用真实服务和原有轮询。
+    const hold = async (id: string) => {
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const request = page.waitForRequest(endpoint(id));
+      await page.route(endpoint(id), async route => {
+        await gate;
+        await route.continue();
+      }, { times: 1 });
+      return { request, release };
+    };
+    const checkWaiting = async (label: string) => {
+      await expect(loading).toHaveText(label);
+      await expect(loading).toBeVisible();
+      await expect(page.locator(".welcome-heading, .workbench-welcome, .message")).toHaveCount(0);
+      await expect(page.locator(".composer textarea")).toBeInViewport();
+    };
+    await page.goto(url + "/#workbench");
+    await expect(welcome).toBeVisible();
+    for (const theme of ["light", "bug", "dark"]) {
+      await page.locator("html").evaluate((node, t) => node.dataset.theme = t, theme);
+      await checkSurfaces(page, theme);
+    }
+    const first = await hold(a.id);
+    await open(a.title);
+    await first.request;
+    await checkWaiting("正在加载会话历史…");
+    await checkSurfaces(page, "dark");
+    await page.locator(".composer textarea").fill("Draft");
+    await expect(page.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
+    first.release();
+    await expect(messages).toHaveText(["Message A"]);
+    await checkSurfaces(page, "dark");
+    const late = await hold(b.id);
+    await open(b.title);
+    await late.request;
+    await checkWaiting("正在加载会话历史…");
+    await open(c.title);
+    await expect(messages).toHaveText(["Message C"]);
+    const returned = page.waitForResponse(endpoint(b.id));
+    late.release();
+    await returned;
+    const refresh = await hold(c.id);
+    await refresh.request;
+    await expect(messages).toHaveText(["Message C"]);
+    await expect(loading).toHaveCount(0);
+    refresh.release();
+    await open(empty.title);
+    await expect(page.locator(".workbench-timeline")).toBeVisible();
+    await expect(page.locator(".chat-heading h2")).toHaveText(empty.title);
+    await expect(page.locator(".message, .workbench-welcome, .messages [role=status]")).toHaveCount(0);
+    await page.route(endpoint(b.id), route => route.fulfill({ status: 503, body: "" }));
+    await open(b.title);
+    await expect(error).toContainText("服务暂时不可用");
+    await expect(loading).toHaveCount(0);
+    await expect(welcome).toHaveCount(0);
+    await open(a.title);
+    await expect(messages).toHaveText(["Message A"]);
+    await open(b.title);
+    await expect(error).toBeVisible();
+    await page.unroute(endpoint(b.id));
+    await expect(messages).toHaveText(["Message B"]);
+    await expect(error).toHaveCount(0);
+    service.saveLanguage({ preference: "en" });
+    await page.setViewportSize({ width: 320, height: 640 });
+    const direct = await hold(b.id);
+    await page.reload();
+    await direct.request;
+    await checkWaiting("Loading conversation history…");
+    await page.getByRole("button", { name: "Workbench session list" }).click();
+    await page.getByRole("button", { name: "New workbench conversation" }).click();
+    const response = page.waitForResponse(endpoint(b.id));
+    direct.release();
+    await response;
+    await expect(welcome).toBeVisible();
+    await welcome.locator(".suggest").first().click();
+    await expect(page.locator(".composer textarea")).toBeFocused();
+    await expect(page.locator(".composer textarea")).not.toHaveValue("");
+  } finally {
+    await page.close();
+    app.server.closeAllConnections();
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 /** 跨项目近期活动与深链共用侧栏定位，置顶及手动折叠不受轮询影响。 */
 test("近期活动、跨页定位与置顶例外", async ({ page, context }) => {
   const dir = await mkdtemp(join(tmpdir(), "relay-recent-"));
@@ -259,13 +382,9 @@ test("近期活动、跨页定位与置顶例外", async ({ page, context }) => 
     await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
     for (const theme of ["light", "dark", "bug"]) {
       await page.locator("html").evaluate((el, t) => el.dataset.theme = t, theme);
-      // 工作台与近期活动共用工作区底色，列表卡片独立保留表面色。
-      const workspace = await page.locator("body").evaluate(el => getComputedStyle(el).backgroundColor);
-      await expect(page.locator(".chat")).toHaveCSS("background-color", workspace);
-      if (theme === "dark") {
-        expect(workspace).toBe("rgb(22, 27, 32)");
+      await checkSurfaces(page, theme, false);
+      if (theme === "dark")
         await expect(page.locator(".session-recent-list")).toHaveCSS("background-color", "rgb(35, 43, 48)");
-      }
       await page.screenshot({ path: ".vibe/recent-en-" + theme + ".png", animations: "disabled" });
       expect(await page.locator(".session-landing").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
