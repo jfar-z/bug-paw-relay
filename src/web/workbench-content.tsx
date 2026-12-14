@@ -47,6 +47,13 @@ const remarkStreamingFence: Plugin = function () {
   });
 };
 
+/** 保持组件类型稳定，避免后台刷新重建表格并清除文字选区和焦点。 */
+const ChatMarkdownTable: NonNullable<Components["table"]> = ({ children }) => (
+  <div className="markdown-table" tabIndex={0}>
+    <table>{children}</table>
+  </div>
+);
+
 const ChatCodeBlock: NonNullable<Components["pre"]> = ({ children, node }) => {
   const { incomplete } = useContext(ChatMarkdownContext);
   const content = markdownCodeContent(node);
@@ -221,11 +228,7 @@ export const WorkbenchMarkdown = memo(function WorkbenchMarkdown({
                 );
               return <span>{alt}</span>;
             },
-            table: ({ children }) => (
-              <div className="markdown-table" tabIndex={0}>
-                <table>{children}</table>
-              </div>
-            ),
+            table: ChatMarkdownTable,
           }}
         >
           {visible}

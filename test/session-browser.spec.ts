@@ -2140,3 +2140,71 @@ for (const [total, outcome] of [
     }
   });
 }
+
+/** 通过真实版本轮询触发刷新，验证浏览器原生选区与复制行为。 */
+test("已结束会话的表格选区与焦点在轻应用轮询后保持", async ({ page, context }) => {
+  const dir = mkdtempSync(join(tmpdir(), "relay-table-selection-"));
+  const config = { dataDir: dir, publicUrl: "http://127.0.0.1", secureCookie: false, webDir: resolve("dist/web") };
+  const { app, store, service } = await createApp(config);
+  try {
+    const env = store.put("environments", { name: "E", roots: [], approved: true });
+    const executionId = randomUUID();
+    const session = store.put("sessions", {
+      title: "History", environmentId: env.id, runtime: "codex", status: "completed", executionId,
+    });
+    const text = "ParagraphText\n\n|名称|甲|乙|丙|丁|戊|\n|---|---|---|---|---|---|\n|TableText|1|2|3|4|5|";
+    const turn = { id: "turn", status: "completed", items: [{ id: "reply", type: "agentMessage", text }] };
+    service.peers.set(env.id, {
+      call: async () => ({
+        status: "completed",
+        events: [{ executionId, sequence: 1, type: "turn/completed", data: { turn } }],
+        nativeHistory: { thread: { turns: [turn] } },
+      }),
+      close() {},
+    } as any);
+    config.publicUrl = await app.listen({ port: 0, host: "127.0.0.1" });
+    const token = randomUUID();
+    store.put("users", { username: "fixture" }, "owner");
+    store.db.prepare("INSERT INTO auth_sessions VALUES(?,?,?)").run(digest(token), "owner", Date.now() + 600000);
+    await context.addCookies([{ name: "relay_session", value: token, url: config.publicUrl }]);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: config.publicUrl });
+
+    const versions = config.publicUrl + "/api/light-versions?sessionId=" + session.id;
+    const initial = page.waitForResponse(versions);
+    await page.goto(config.publicUrl + "/#chat/" + session.id);
+    await initial;
+    const reply = page.locator(".workbench-markdown");
+    const table = reply.locator(".markdown-table");
+    const selection = () => page.evaluate(() => window.getSelection()?.toString());
+    for (const [selector, word] of [["td", "TableText"], ["p", "ParagraphText"]] as const) {
+      await page.evaluate(() => navigator.clipboard.writeText(""));
+      await reply.locator(selector).filter({ hasText: word }).dblclick({ position: { x: 18, y: 12 } });
+      expect(await selection()).toBe(word);
+      if (selector === "td") await expect(table).toBeFocused();
+
+      // 排除首屏查询，等本次空列表响应读完并让页面处理刷新。
+      const refresh = await page.waitForResponse(versions, { timeout: 15000 });
+      expect(refresh.ok()).toBe(true);
+      expect(await refresh.json()).toEqual([]);
+      await page.evaluate(() => new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      expect(await selection()).toBe(word);
+      if (selector === "td") await expect(table).toBeFocused();
+      await page.keyboard.press("Control+c");
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(word);
+    }
+
+    // 从段落按 Tab 进入宽表，方向键只滚动表格容器。
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.keyboard.press("Tab");
+    await expect(table).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => table.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  } finally {
+    await page.goto("about:blank");
+    service.peers.clear();
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
