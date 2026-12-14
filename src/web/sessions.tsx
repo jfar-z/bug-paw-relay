@@ -47,7 +47,7 @@ import {
   History,
   MoreHorizontal,
   LoaderCircle,
-  MessageSquarePlus,
+  SquarePen,
   Folder,
   FolderOpen,
   ArrowUp,
@@ -1309,7 +1309,7 @@ export function Sessions({
                       label={tr("web.newSessionAlternative571") + p.name}
                       value=""
                       iconOnly
-                      trigger={<MessageSquarePlus aria-hidden="true" />}
+                      trigger={<SquarePen aria-hidden="true" />}
                       closeSignal={list ? "open" : "closed"}
                       disabled={!!creatingProject}
                       options={[...choices].map(([id, choice]) => {
@@ -1329,7 +1329,7 @@ export function Sessions({
                     />
                   ) : (
                     <Button
-                      icon={<MessageSquarePlus />}
+                      icon={<SquarePen aria-hidden="true" />}
                       aria-label={tr("web.newSessionAlternative571") + p.name}
                       onClick={() => setEmptyProject(p.id)}
                     />

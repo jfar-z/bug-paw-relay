@@ -74,7 +74,7 @@ import {
   Menu,
   LogOut,
   Plus,
-  MessageSquarePlus,
+  SquarePen,
   ArrowUpRight,
   ArrowLeft,
   Sun,
@@ -2599,7 +2599,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
           <SearchInput label={tr("web.searchWorkbenchSessions")} placeholder={tr("web.searchSessionNames")}
             value={search} onChange={setSearch} />
           <Button
-            icon={<MessageSquarePlus aria-hidden="true" />}
+            icon={<SquarePen aria-hidden="true" />}
             onClick={() => {
               location.hash = "workbench";
               setList(false);
