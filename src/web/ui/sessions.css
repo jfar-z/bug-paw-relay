@@ -286,6 +286,10 @@
 .project-group {
   margin-top: 6px;
 }
+/* 有环境简称时让出文件夹图标的位置，保持标题可读宽度。 */
+.project-group summary:has(.ui-info-subtle) {
+  gap: 5px;
+}
 .project-management-row > strong {
   min-width: 0;
   overflow-wrap: anywhere;

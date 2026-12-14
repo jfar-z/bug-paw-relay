@@ -830,6 +830,8 @@ export function SessionSidebar({
       // 下拉列表和顶层确认框先处理自己的键盘操作，不能顺带关闭抽屉。
       if (document.querySelector("dialog[open], .select-options")) return;
       if (event.key === "Escape") {
+        // 原生浮窗优先响应 Escape，保留手机抽屉与当前焦点。
+        if (sidebar.querySelector(":popover-open")) return;
         event.preventDefault();
         close.current();
       }

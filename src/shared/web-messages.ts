@@ -2962,6 +2962,26 @@ export const webMessages = {
     "zh-CN": "发送未确认，请检查执行状态后再重试",
     en: "Send result unconfirmed. Check execution status before retrying.",
   },
+  "web.environmentShortName": {
+    "zh-CN": "环境简称",
+    en: "Environment label",
+  },
+  "web.environmentShortNameHint": {
+    "zh-CN": "用于会话列表，最多 4 个字符。留空时根据环境名称自动生成。",
+    en: "Up to 4 characters for the session list. Leave blank to use the environment name.",
+  },
+  "web.filterProjectsOrEnvironments": {
+    "zh-CN": "筛选项目或环境",
+    en: "Filter by project or environment",
+  },
+  "web.environmentFilterOption": {
+    "zh-CN": "环境 · {name}",
+    en: "Environment · {name}",
+  },
+  "web.multipleEnvironments": {
+    "zh-CN": "多环境",
+    en: "Multi",
+  },
   "web.filterProjects": {
     "zh-CN": "筛选项目",
     en: "Filter projects",

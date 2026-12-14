@@ -210,6 +210,7 @@ export function ProjectManagement({
 /** 两种会话共享卡片入口；长按移动超过阈值时让出滚动，不误触导航。 */
 export function SessionCard({
   title,
+  environmentLabel,
   active,
   selecting,
   checked,
@@ -285,6 +286,7 @@ export function SessionCard({
         <SessionStatus value={status} />
         <strong>{title}</strong>
       </SurfaceButton>
+      {environmentLabel}
       <ActionMenu
         label={tr("web.sessionActionsAlternative556") + title}
 

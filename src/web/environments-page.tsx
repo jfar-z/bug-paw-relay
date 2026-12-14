@@ -47,6 +47,8 @@ import {
   byteAmount,
   Badge,
   InfoBadge,
+  FormField,
+  Input,
   Metadata,
   Actions,
   Panel,
@@ -451,6 +453,36 @@ function RuntimeSettings({
   );
 }
 
+/** 编辑期间保留草稿，只有切换环境或保存结果变化时才重新初始化。 */
+function EnvironmentShortName({ id, value, action }: {
+  id: string;
+  value: string;
+  action: (save: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+  return (
+    <Actions>
+      <FormField label={tr("web.environmentShortName")} hint={tr("web.environmentShortNameHint")}>
+        <Input maxLength={4} value={draft} disabled={saving} onChange={e => setDraft(e.target.value)} />
+      </FormField>
+      <Button
+        disabled={saving || draft.trim() === value}
+        onClick={async () => {
+          setSaving(true);
+          try {
+            await action(() => api("/environments/" + id + "/short-name", { shortName: draft.trim() }));
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {tr("web.save")}
+      </Button>
+    </Actions>
+  );
+}
+
 /** 环境业务沿用现有接口与权限，页面仅组合正式组件，不自建控件样式。 */
 export function EnvironmentsPage({
   state,
@@ -629,6 +661,7 @@ export function EnvironmentsPage({
                 ]}
               />
               {tools(e)}
+              <EnvironmentShortName key={e.id + ":" + e.shortName} id={e.id} value={e.shortName ?? ""} action={action} />
               <ConnectorVersion key={e.id} environment={e} />
             </Panel>
             <Panel title={tr("web.linkedProjects")}>

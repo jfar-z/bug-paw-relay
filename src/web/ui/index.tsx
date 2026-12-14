@@ -584,8 +584,10 @@ function useAnchoredPopover(
 export function InfoBadge({
   label,
   children,
+  variant = "warning",
 }: {
   label: string;
+  variant?: "warning" | "subtle";
   children: ReactNode;
 }) {
   const id = useId();
@@ -598,10 +600,11 @@ export function InfoBadge({
       <button
         type="button"
         popoverTarget={id}
-        className="ui-badge ui-badge-warning ui-info-trigger"
+        title={typeof children === "string" ? children : undefined}
+        className={variant === "subtle" ? "ui-info-trigger ui-info-subtle" : "ui-badge ui-badge-warning ui-info-trigger"}
       >
         {label}
-        <CircleAlert size={13} aria-hidden="true" />
+        {variant === "warning" && <CircleAlert size={13} aria-hidden="true" />}
       </button>
       <div
         id={id}

@@ -147,7 +147,8 @@
 .ui-icon-select:focus-within:after {
   opacity: 1;
 }
-/* 工具栏末端的筛选提示向内展开，避免透明提示撑宽页面滚动区。 */
+/* 工具栏和会话行末端的提示向内展开，避免透明提示撑宽抽屉。 */
+.session-entry > .ui-menu .ui-icon-wrap::after,
 .ui-toolbar > .ui-icon-select:last-child::after {
   inset-inline-start: auto;
   inset-inline-end: 0;
@@ -512,6 +513,27 @@
 }
 .ui-info-trigger {
   cursor: pointer;
+}
+.ui-info-subtle {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 2px;
+  color: var(--secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--ui-radius);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ui-info-subtle:is(:hover, :focus-visible) {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+@media (max-width: 760px) {
+  .ui-info-subtle {
+    min-width: 44px;
+  }
 }
 .ui-info-popup {
   width: 22rem;

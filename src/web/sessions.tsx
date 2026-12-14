@@ -59,6 +59,7 @@ import {
   api,
   Button,
   SessionSidebar,
+  InfoBadge,
   Check,
   Select,
   PermissionSelect,
@@ -112,6 +113,7 @@ type SessionAgent = {
   supportedRuntimes?: string[] | null;
 };
 type SessionEnvironment = {
+  shortName?: string;
   id: string;
   name: string;
   enabledRuntimes?: string[];
@@ -120,6 +122,26 @@ type SessionEnvironment = {
   capabilities?: string[];
   roots?: { id: string; path: string }[];
 };
+
+/** 优先保留自定义简称。自动简称重名时用序号消歧，排序不受环境上线顺序影响。 */
+function environmentLabels(environments: SessionEnvironment[]) {
+  const labels = new Map<string, string>();
+  const used = new Set<string>();
+  const ordered = [...environments].sort((a, b) =>
+    Number(!!b.shortName) - Number(!!a.shortName) || a.id.localeCompare(b.id),
+  );
+  for (const env of ordered) {
+    const letters = Array.from(env.shortName || env.name?.trim() || env.id);
+    let label = letters.slice(0, 4).join("");
+    for (let i = 2; used.has(label.toLowerCase()); i++) {
+      label = letters.slice(0, Math.max(0, 4 - String(i).length)).join("") + i;
+    }
+    labels.set(env.id, label);
+    used.add(label.toLowerCase());
+  }
+  return labels;
+}
+
 type SessionTarget = {
   directory: SessionDirectory;
   runtime: string;
@@ -581,16 +603,40 @@ export function Sessions({
     window.addEventListener("focus", refreshModes);
     return () => window.removeEventListener("focus", refreshModes);
   }, [modeEnvironments]);
+  // 项目筛选和环境筛选共用一个入口。环境筛选只限制列表与新建目标，不切换已打开的对话。
+  const environments: SessionEnvironment[] = state.environments;
+  const multiple = environments.length > 1;
+  const environmentFilter = filter.startsWith("env:") ? filter.slice(4) : "";
+  const projectFilter = environmentFilter ? "" : filter;
+  const labels = environmentLabels(environments);
+  const showLabels = multiple && !environmentFilter;
+  const environmentLabel = (ids: string[]) => {
+    if (!showLabels || !ids.length) return null;
+    const label = ids.length > 1 ? tr("web.multipleEnvironments") : labels.get(ids[0]);
+    if (!label) return null;
+    const names = ids.map(id => environments.find(e => e.id === id)?.name || id);
+    return <InfoBadge variant="subtle" label={label}>{names.join(" · ")}</InfoBadge>;
+  };
+  const filterOptions = options(projects, tr("web.allProjects"));
+  if (multiple) {
+    filterOptions.splice(1, 0, ...environments.map(env => ({
+      value: "env:" + env.id,
+      label: tr("web.environmentFilterOption", { name: env.name }),
+    })));
+  }
   const visible = state.sessions.filter(
     (s: any) =>
-      (!filter || s.projectId === filter) &&
+      (!projectFilter || s.projectId === projectFilter) &&
+      (!environmentFilter || s.environmentId === environmentFilter) &&
       s.title.toLowerCase().includes(search.trim().toLowerCase()) &&
       !!s.archived === (archiveFilter === "archived"),
   );
   useEffect(() => {
-    if (filter && !projects.some((project: { id: string }) => project.id === filter))
+    if (environmentFilter && (!multiple || !environments.some(env => env.id === environmentFilter)))
       setFilter("");
-  }, [filter, projects]);
+    if (projectFilter && !projects.some((project: SessionProject) => project.id === projectFilter))
+      setFilter("");
+  }, [environmentFilter, environments, multiple, projectFilter, projects]);
   useEffect(() => {
     rangeAnchor.current = "";
     setSelection([]);
@@ -1045,7 +1091,8 @@ export function Sessions({
   // 只响应路由目标的首次就绪。轮询、置顶变化和手动折叠不应再移动侧栏。
   useLayoutEffect(() => {
     if (!session) return;
-    if (filter && filter !== session.projectId) setFilter("");
+    if ((projectFilter && projectFilter !== session.projectId) ||
+        (environmentFilter && environmentFilter !== session.environmentId)) setFilter("");
     if (!session.title.toLowerCase().includes(search.trim().toLowerCase())) setSearch("");
     setArchiveFilter(session.archived ? "archived" : "active");
     if (!session.archived && session.pinOrder != null) return;
@@ -1109,10 +1156,11 @@ export function Sessions({
       setPinning("");
     }
   }
-  const renderCard = (s: any) => (
+  const renderCard = (s: any, showEnvironment: boolean) => (
     <SessionCard
       key={s.id}
       title={s.title}
+      environmentLabel={showEnvironment && environmentLabel([s.environmentId])}
       active={s.id === selected}
       selecting={selecting}
       checked={selection.includes(s.id)}
@@ -1169,9 +1217,9 @@ export function Sessions({
       >
         <div className="session-project-filter">
           <Select
-            label={tr("web.filterProjects")}
+            label={tr(multiple ? "web.filterProjectsOrEnvironments" : "web.filterProjects")}
             value={filter}
-            options={options(projects, tr("web.allProjects"))}
+            options={filterOptions}
             onChange={setFilter}
           />
           <Button
@@ -1208,21 +1256,26 @@ export function Sessions({
         {pinned.length > 0 && (
           <section aria-label={tr("web.pinnedSessions")}>
             <div className="section-label">{tr("web.pinnedSessions")}</div>
-            {pinned.map(renderCard)}
+            {pinned.map((s: Session) => renderCard(s, true))}
           </section>
         )}
         {projects
-          .filter((p: any) => !filter || p.id === filter)
+          .filter((p: SessionProject) => !projectFilter || p.id === projectFilter)
           .map((p: SessionProject) => {
-            const projectMatches = visible.filter((s: any) => s.projectId === p.id);
+            const projectMatches = visible.filter((s: Session) => s.projectId === p.id);
+            const directories = environmentFilter
+              ? p.directories.filter(d => d.environmentId === environmentFilter)
+              : p.directories;
+            // 项目目录变更后，原环境的历史会话仍可访问，但不再提供该目录作为新建目标。
+            if (environmentFilter && !directories.length && !projectMatches.length) return null;
             const matches = projectMatches.filter((s: any) => s.archived || s.pinOrder == null);
             const choices = sessionAgentChoices(
-              p,
+              { ...p, directories },
               state.environments,
               state.agents,
             );
             const directoryEnvironments = [
-              ...new Set(p.directories.map((d) => d.environmentId)),
+              ...new Set(directories.map((d) => d.environmentId)),
             ];
             const online = state.environments.filter(
               (env: SessionEnvironment) =>
@@ -1245,8 +1298,9 @@ export function Sessions({
             return (
               <ProjectGroup key={p.id} reveal={!!search.trim() && matches.length > 0}>
                 <summary>
-                  <Folder size={15} />
+                  {(!showLabels || !directoryEnvironments.length) && <Folder size={15} />}
                   <strong>{p.name}</strong>
+                  {environmentLabel(directoryEnvironments)}
                   <small>{matches.length}</small>
                   {choices.size ? (
                     <Select
@@ -1285,7 +1339,7 @@ export function Sessions({
                     title={tr("web.newSession")}
                     onClose={() => setEmptyProject("")}
                   >
-                    {!p.directories.length ? (
+                    {!directories.length ? (
                       <p>{tr("web.agentPicker.directory")}</p>
                     ) : !online.length ? (
                       <p>{tr("web.offline")}</p>
@@ -1321,7 +1375,9 @@ export function Sessions({
                     </Button>
                   </p>
                 )}
-                {matches.map(renderCard)}
+                {matches.map((s: Session) => renderCard(s,
+                  directoryEnvironments.length !== 1 || s.environmentId !== directoryEnvironments[0],
+                ))}
                 {!projectMatches.length && (
                   <p className="group-empty">
                     {search
@@ -1334,6 +1390,10 @@ export function Sessions({
               </ProjectGroup>
             );
           })}
+        {environmentFilter && projects.length > 0 && !visible.length &&
+          !projects.some((p: SessionProject) => p.directories.some(d => d.environmentId === environmentFilter)) && (
+            <p className="group-empty">{tr("web.noLinkedProjectsAddOneInProjectManagementOn")}</p>
+          )}
         {!projects.length && (
           <p className="group-empty">
             {tr("web.addAProjectInProjectManagementThenCreateA")}

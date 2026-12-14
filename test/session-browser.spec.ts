@@ -2208,3 +2208,102 @@ test("已结束会话的表格选区与焦点在轻应用轮询后保持", async
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** 从真实环境设置写入简称，验证收起、置顶、归档和手机筛选共用同一归属。 */
+test("项目环境简称、跨环境筛选与新建目标", async ({ browser }) => {
+  const dir = mkdtempSync(join(tmpdir(), "relay-environment-label-"));
+  const config = { dataDir: dir, publicUrl: "http://127.0.0.1", secureCookie: false, webDir: resolve("dist/web") };
+  const { app, service, store } = await createApp(config);
+  const context = await browser.newContext({ hasTouch: true, locale: "zh-CN" });
+  const page = await context.newPage();
+  try {
+    const token = randomUUID();
+    store.put("users", { username: "fixture" }, "owner");
+    store.db.prepare("INSERT INTO auth_sessions VALUES(?,?,?)").run(digest(token), "owner", Date.now() + 600000);
+    const home = store.put("environments", { name: "家庭服务器", approved: true, roots: [] });
+    const directory = (environmentId: string) => ({ environmentId, rootId: "root", relativePath: "." });
+    const solo = store.put("projects", { name: "Ocean", directories: [directory(home.id)] });
+    const url = config.publicUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+    await context.addCookies([{ name: "relay_session", value: token, url }]);
+    const sidebar = page.locator(".session-list");
+    const groups = sidebar.locator(".project-group");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto(url + "/#chat");
+    await expect(groups).toHaveCount(1);
+    await expect(groups.locator(".ui-info-subtle")).toHaveCount(0);
+    const dev = store.put("environments", { name: "开发电脑", approved: true, roots: [] });
+    const shared = store.put("projects", { name: "BugPaw Relay", directories: [directory(home.id), directory(dev.id)] });
+    const add = (title: string, environmentId: string, props = {}) =>
+      store.put("sessions", { title, projectId: shared.id, environmentId, runtime: "codex", status: "completed", ...props });
+    add("Index", home.id);
+    add("Release", dev.id);
+    add("Pinned", home.id, { pinOrder: 1 });
+    add("Archived", dev.id, { archived: true });
+    await page.goto(url + "/#environments/" + home.id);
+    await page.getByLabel("环境简称").fill("NAS");
+    await button("保存").click();
+    await expect.poll(() => store.get("environments", home.id).shortName).toBe("NAS");
+    const invalid = await page.request.post(url + "/api/environments/" + home.id + "/short-name",
+      { headers: { origin: url }, data: { shortName: "12345" } });
+    expect(invalid.status()).toBe(400);
+    await page.goto(url + "/#chat");
+    await page.reload();
+    const mixed = groups.filter({ hasText: shared.name });
+    const single = groups.filter({ hasText: solo.name });
+    await expect(single.locator("summary .ui-info-subtle")).toHaveText("NAS");
+    await expect(sidebar.locator("section .ui-info-subtle")).toHaveText("NAS");
+    await mixed.locator("summary .ui-info-subtle").press("Enter");
+    const note = mixed.getByRole("note");
+    await expect(note).toContainText("家庭服务器 · 开发电脑");
+    await page.keyboard.press("Escape");
+    await expect(mixed).not.toHaveAttribute("open");
+    await mixed.locator("summary").press("Enter");
+    await expect(mixed.locator(".session-entry").filter({ hasText: "Release" }).locator(".ui-info-subtle")).toHaveText("开发电脑");
+    await sidebar.screenshot({ path: ".vibe/audit/environment-labels.png" });
+    expect(await mixed.locator("summary").evaluate(el => el.clientHeight)).toBe(44);
+    const filter = button("筛选项目或环境");
+    await filter.click();
+    await page.getByRole("option", { name: "环境 · 开发电脑" }).click();
+    await expect(groups).toHaveCount(1);
+    await expect(sidebar.locator(".ui-info-subtle")).toHaveCount(0);
+    await expect(sidebar.locator(".session-entry strong")).toHaveText(["Release"]);
+    await expect(mixed.locator("summary small")).toHaveText("1");
+    await button("查看归档").click();
+    await expect(sidebar.locator(".session-entry strong")).toHaveText(["Archived"]);
+
+    // 只有另一环境在线时，新建入口不能回退到该环境。
+    service.peers.set(home.id, { call: async () => ({}), close() {} } as any);
+    service.save("agents", { name: "Example" });
+    const refreshed = page.waitForResponse(r => r.url().endsWith("/api/state/query"));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await refreshed;
+    await expect(mixed.locator("summary .select")).toHaveCount(0);
+    await button("新建会话：" + shared.name).click();
+    await expect(page.getByRole("dialog")).toContainText("离线");
+    await page.keyboard.press("Escape");
+
+    service.saveLanguage({ preference: "en" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await button("Session list").tap();
+    await single.locator(".ui-info-subtle").tap();
+    await expect(single.getByRole("note")).toHaveText("家庭服务器");
+    await page.keyboard.press("Escape");
+    await expect(single).not.toHaveAttribute("open");
+    await expect(mixed.locator("summary .ui-info-subtle")).toHaveText("Multi");
+    await expect(single.getByRole("note")).toBeHidden();
+    await expect(sidebar).toBeInViewport();
+    await page.screenshot({ path: ".vibe/audit/mobile.png", animations: "disabled" });
+    await expect.poll(() => sidebar.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    await button("Filter by project or environment").tap();
+    await page.getByRole("option", { name: "Environment · 家庭服务器" }).tap();
+    await expect(groups).toHaveCount(2);
+    await expect(sidebar.locator(".session-entry strong")).toHaveText(["Pinned", "Index"]);
+    await expect(mixed.locator("summary .select")).toHaveCount(1);
+  } finally {
+    await context.close();
+    service.peers.clear();
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

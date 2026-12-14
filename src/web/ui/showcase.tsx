@@ -40,6 +40,7 @@ import {
   Select,
   Checkbox,
   Badge,
+  InfoBadge,
   CollectionLayout,
   CardGrid,
   EntityCard,
@@ -542,6 +543,9 @@ export function UiShowcase() {
         </Button>
         {versionExpanded && <p>{tr("monitor.different")}</p>}
         <Utilization label={tr("monitor.disk")} value={25} reading={tr("monitor.capacity", { used: "25 GB", total: "100 GB" })} />
+      </Panel>
+      <Panel title={tr("web.environmentShortName")}>
+        <InfoBadge variant="subtle" label="DEV">Development</InfoBadge>
       </Panel>
       <Panel title={tr("monitor.traffic")}>
         <TrafficChart start={0} end={300000} intervals={[0,1,3,4].map(i => ({

@@ -1726,6 +1726,18 @@ export async function createApp(options: AppOptions) {
     },
   );
   app.post<{ Params: { id: string } }>(
+    "/api/environments/:id/short-name",
+    async (req) => {
+      const { shortName } = z.object({
+        shortName: z.string().trim().max(4).regex(/^[^\r\n]*$/),
+      }).strict().parse(req.body);
+      // 简称只用于服务端展示，离线时也能修改，不改动连接器上报的名称。
+      const { id } = store.get("environments", req.params.id);
+      store.put("environments", { shortName }, id);
+      return { id, shortName };
+    },
+  );
+  app.post<{ Params: { id: string } }>(
     "/api/environments/:id/approve",
     async (req) =>
       store.put(
