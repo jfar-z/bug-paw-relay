@@ -286,7 +286,7 @@
 .project-group {
   margin-top: 6px;
 }
-/* 固定计数列和操作列，避免位数变化或新建入口切换时挤动环境标签。 */
+/* 简称占用文件夹位置，项目名和右侧计数各自对齐。 */
 .project-group summary:has(.ui-info-subtle) {
   gap: 4px;
   padding-inline-end: 0;
@@ -297,9 +297,11 @@
     margin-inline: -6px;
   }
 }
+.project-group summary:has(.ui-info-subtle) > strong {
+  margin-inline-start: 2px;
+}
 .project-group summary:has(.ui-info-subtle) > small {
   min-width: calc(3ch + 1px);
-  margin-inline-start: 2px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

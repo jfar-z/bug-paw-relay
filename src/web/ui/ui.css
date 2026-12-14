@@ -523,7 +523,8 @@
   padding: 0;
   font-size: 11px;
   font-weight: 500;
-  color: var(--accent-strong);
+  /* 沿用文件夹暖橙色，混入正文色以保证小字在浅色底上可读。 */
+  color: color-mix(in srgb, var(--waypoint) 82%, var(--text-primary));
   border-radius: var(--ui-radius);
 }
 .ui-info-subtle:hover {
@@ -533,11 +534,11 @@
   white-space: nowrap;
   line-height: 20px;
   text-align: center;
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--waypoint) 11%, var(--panel));
   border-radius: 6px;
 }
 .ui-info-subtle:is(:hover, :focus-visible) > span {
-  background: color-mix(in srgb, var(--accent) 14%, var(--accent-soft));
+  background: color-mix(in srgb, var(--waypoint) 18%, var(--panel));
 }
 .ui-info-popup {
   width: 22rem;

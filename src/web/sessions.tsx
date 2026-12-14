@@ -1298,9 +1298,8 @@ export function Sessions({
             return (
               <ProjectGroup key={p.id} reveal={!!search.trim() && matches.length > 0}>
                 <summary>
-                  {(!showLabels || !directoryEnvironments.length) && <Folder size={15} />}
+                  {environmentLabel(directoryEnvironments) ?? <Folder size={15} />}
                   <strong>{p.name}</strong>
-                  {environmentLabel(directoryEnvironments)}
                   <small>{matches.length}</small>
                   {choices.size ? (
                     <Select

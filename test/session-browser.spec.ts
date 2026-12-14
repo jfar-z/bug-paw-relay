@@ -2258,12 +2258,16 @@ test("项目环境简称、跨环境筛选与新建目标", async ({ browser }) 
       const positions = ["9", "52", "137"].map(value => {
         count.textContent = value;
         const tag = row.querySelector(".ui-info-subtle")!.getBoundingClientRect();
-        return [tag.left, tag.right, count.getBoundingClientRect().right];
+        const name = row.querySelector("strong")!.getBoundingClientRect();
+        return { tagLeft: tag.left, tagRight: tag.right, nameLeft: name.left, countRight: count.getBoundingClientRect().right };
       });
       count.textContent = original;
       return positions;
     }));
-    for (const column of columns) expect(column).toEqual(columns[0]);
+    for (const column of columns) {
+      expect(column.tagRight).toBeLessThan(column.nameLeft);
+      expect(column).toEqual(columns[0]);
+    }
     await expect(sidebar.locator("section .ui-info-subtle")).toHaveText("NAS");
     await mixed.locator("summary .ui-info-subtle").press("Enter");
     const note = mixed.getByRole("note");
