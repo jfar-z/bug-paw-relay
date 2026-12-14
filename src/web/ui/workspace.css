@@ -336,10 +336,19 @@ dialog:has(.ui-jump) {
   border-radius: var(--ui-radius);
 }
 .session-list .project-group > summary > svg {
+  width: 16px;
+  height: 16px;
   color: var(--waypoint);
 }
-.session-list .project-group[open] > summary {
-  background: var(--surface-soft);
+/* 标题与操作图标继承整行选中色，状态图标保留自身语义色。 */
+.session-entry:has(> .session.active) > .ui-menu .ui-icon {
+  color: inherit;
+}
+@media (hover: hover) {
+  .session-list .project-group > summary:hover,
+  .session-entry:hover:not(:has(> .session.active)) {
+    background: var(--surface-hover);
+  }
 }
 .workbench-search-row .ui-button.btn {
   background: var(--accent-soft);

@@ -1,4 +1,21 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/** 选中行的主题色应覆盖标题和三点按钮，悬停在任一处都不能被默认色替换。 */
+export async function checkSelectedSession(row: Locator) {
+  await expect(row.locator(".session.active")).toBeVisible();
+  const title = row.locator("strong");
+  const menu = row.locator(".ui-menu .ui-icon");
+  await expect(row.locator(".session")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const color = await row.evaluate(node => getComputedStyle(node).color);
+  const background = await row.evaluate(node => getComputedStyle(node).backgroundColor);
+  expect(background).not.toBe("rgba(0, 0, 0, 0)");
+  for (const target of [title, menu]) {
+    await target.hover();
+    await expect(row).toHaveCSS("background-color", background);
+    await expect(title).toHaveCSS("color", color);
+    await expect(menu.locator("svg")).toHaveCSS("color", color);
+  }
+}
 
 /** 以实际渲染色校验两类会话，避免全局主题正确但正文、输入区或移动抽屉仍使用旧色。 */
 export async function checkDeepInkChat(page: Page) {

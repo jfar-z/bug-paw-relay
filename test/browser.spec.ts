@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { digest } from "../src/server/security.js";
-import { checkDeepInkChat, checkSessionDrawer, checkLongChatTitle } from "./brand-browser.js";
+import { checkDeepInkChat, checkSessionDrawer, checkLongChatTitle, checkSelectedSession } from "./brand-browser.js";
 import { test, expect } from "@playwright/test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1315,6 +1315,7 @@ test("工作台活动收起、压缩居中、归档删除与全宽滚动", async
     }, session.id);
     // 路由切换后等待目标会话标题，避免读取空态标题。
     await expect(page.locator(".chat-heading h2")).toHaveText("活动与归档验证");
+    await checkSelectedSession(page.locator(".session-entry"));
     await checkLongChatTitle(page);
     const summary = page.locator(".workbench-activity-summary");
     await expect(summary).toHaveAttribute("aria-expanded", "true");
@@ -1455,6 +1456,9 @@ test("工作台活动收起、压缩居中、归档删除与全宽滚动", async
       workbench.create({ title, modelId: model.id, permission: "ask" });
     await page.reload();
     await expect(page.locator(".session-entry")).toHaveCount(2);
+    const inactive = page.locator(".session-entry:not(:has(.active))").first();
+    await inactive.locator("strong").hover();
+    await expect(inactive).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.setViewportSize({ width: 390, height: 844 });
     await page
       .getByRole("button", { name: "工作台会话列表", exact: true })

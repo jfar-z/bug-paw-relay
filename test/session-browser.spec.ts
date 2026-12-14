@@ -2259,6 +2259,11 @@ test("项目环境简称、跨环境筛选与新建目标", async ({ browser }) 
     const mixed = groups.filter({ hasText: shared.name });
     const single = groups.filter({ hasText: solo.name });
     await expect(single.locator("summary .ui-info-subtle")).toHaveText("NAS");
+    // 带文件夹与环境简称时，常用项目名仍应在标准桌面侧栏显示为一行。
+    await page.evaluate(() => document.fonts.ready);
+    expect(await mixed.locator("summary strong").evaluate(node =>
+      node.clientHeight <= Math.ceil(parseFloat(getComputedStyle(node).lineHeight)),
+    )).toBe(true);
     // 用同一组标题测量不同位数的计数，避免为纯布局断言写入上百条会话。
     const columns = await groups.locator("summary").evaluateAll(rows => rows.flatMap(row => {
       const count = row.querySelector("small")!;

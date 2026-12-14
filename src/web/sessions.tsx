@@ -49,6 +49,7 @@ import {
   LoaderCircle,
   MessageSquarePlus,
   Folder,
+  FolderOpen,
   ArrowUp,
   PanelLeft,
   Archive,
@@ -1298,7 +1299,9 @@ export function Sessions({
             return (
               <ProjectGroup key={p.id} reveal={!!search.trim() && matches.length > 0}>
                 <summary>
-                  {environmentLabel(directoryEnvironments) ?? <Folder size={15} />}
+                  <Folder className="project-folder-closed" aria-hidden="true" />
+                  <FolderOpen className="project-folder-open" aria-hidden="true" />
+                  {environmentLabel(directoryEnvironments)}
                   <strong>{p.name}</strong>
                   <small>{matches.length}</small>
                   {choices.size ? (

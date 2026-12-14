@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { digest } from "../src/server/security.js";
 import { createApp } from "../src/server/app.js";
+import { checkSelectedSession } from "./brand-browser.js";
 
 /** 两类会话的草稿均随内容伸缩，超出上限只滚动正文。 */
 async function checkComposer(input: Locator, limit: number) {
@@ -209,7 +210,21 @@ test("近期活动、跨页定位与置顶例外", async ({ page, context }) => 
     await expect(page).toHaveURL(url + "/#chat/" + sessions[0].id);
     await expect(group).toHaveAttribute("open", "");
     await expect(target).toBeInViewport({ ratio: 0.99 });
-    await group.locator("summary").click();
+    // 自动定位到首条会话时，只有会话常驻高亮，项目用文件夹表示开合。
+    const heading = group.locator("summary");
+    const transparent = "rgba(0, 0, 0, 0)";
+    await expect(heading.locator(".project-folder-open")).toBeVisible();
+    await expect(heading.locator(".project-folder-closed")).toBeHidden();
+    await heading.hover();
+    await expect(heading).not.toHaveCSS("background-color", transparent);
+    await checkSelectedSession(target);
+    await expect(heading).toHaveCSS("background-color", transparent);
+    const pinned = page.locator(".session-entry:visible").filter({ hasText: names[1] });
+    await pinned.locator("strong").hover();
+    await expect(pinned).not.toHaveCSS("background-color", transparent);
+    await heading.click();
+    await expect(heading.locator(".project-folder-closed")).toBeVisible();
+    await expect(heading.locator(".project-folder-open")).toBeHidden();
     await page.waitForResponse(r => r.url().endsWith("/api/state/query"));
     await expect(group).not.toHaveAttribute("open");
     await page.goto(url + "/#workbench");

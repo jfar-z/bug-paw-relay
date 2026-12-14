@@ -780,12 +780,13 @@ dialog.closing::backdrop {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.project-group summary::before {
-  content: "›";
-  transition: transform 160ms;
+/* 图标直接跟随原生展开状态，搜索定位与手动开合共用同一表现。 */
+.project-group:not([open]) > summary > .project-folder-open,
+.project-group[open] > summary > .project-folder-closed {
+  display: none;
 }
-.project-group[open] summary::before {
-  transform: rotate(90deg);
+.project-group > summary + .session-entry {
+  margin-top: 3px;
 }
 .project-group .session {
   width: calc(100% - 12px);

@@ -145,7 +145,6 @@
     background-color 120ms ease,
     color 120ms ease;
 }
-.session-entry > .session:hover,
 .session-entry .select-trigger.icon-button:hover:not(:disabled),
 .project-group
   summary
@@ -286,7 +285,7 @@
 .project-group {
   margin-top: 6px;
 }
-/* 简称占用文件夹位置，项目名和右侧计数各自对齐。 */
+/* 简称紧跟文件夹图标，项目名和右侧计数各自对齐。 */
 .project-group summary:has(.ui-info-subtle) {
   gap: 4px;
   padding-inline-end: 0;
@@ -294,7 +293,8 @@
 @media (min-width: 760px) {
   /* 窄侧栏借用两侧留白，给常用项目名保留单行空间。 */
   .project-group summary:has(.ui-info-subtle) {
-    margin-inline: -6px;
+    gap: 3px;
+    margin-inline: -8px;
   }
 }
 .project-group summary:has(.ui-info-subtle) > strong {
