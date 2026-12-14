@@ -514,26 +514,30 @@
 .ui-info-trigger {
   cursor: pointer;
 }
+/* 标签只占一行文字的高度，外层按钮保留完整的触控区域。 */
 .ui-info-subtle {
-  min-width: 36px;
-  min-height: 36px;
-  padding: 0 2px;
-  color: var(--secondary);
-  background: transparent;
-  border: none;
-  border-radius: var(--ui-radius);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.ui-info-subtle:is(:hover, :focus-visible) {
+  display: inline-grid;
+  align-items: center;
+  width: 52px;
+  min-height: var(--ui-session-row);
+  padding: 0;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--accent-strong);
-  background: var(--accent-soft);
+  border-radius: var(--ui-radius);
 }
-@media (max-width: 760px) {
-  .ui-info-subtle {
-    min-width: 44px;
-  }
+.ui-info-subtle:hover {
+  background: transparent;
+}
+.ui-info-subtle > span {
+  white-space: nowrap;
+  line-height: 20px;
+  text-align: center;
+  background: var(--accent-soft);
+  border-radius: 6px;
+}
+.ui-info-subtle:is(:hover, :focus-visible) > span {
+  background: color-mix(in srgb, var(--accent) 14%, var(--accent-soft));
 }
 .ui-info-popup {
   width: 22rem;

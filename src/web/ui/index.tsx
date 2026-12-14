@@ -603,8 +603,9 @@ export function InfoBadge({
         title={typeof children === "string" ? children : undefined}
         className={variant === "subtle" ? "ui-info-trigger ui-info-subtle" : "ui-badge ui-badge-warning ui-info-trigger"}
       >
-        {label}
-        {variant === "warning" && <CircleAlert size={13} aria-hidden="true" />}
+        {variant === "subtle" ? <span>{label}</span> : (
+          <>{label}<CircleAlert size={13} aria-hidden="true" /></>
+        )}
       </button>
       <div
         id={id}

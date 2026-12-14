@@ -2251,6 +2251,19 @@ test("项目环境简称、跨环境筛选与新建目标", async ({ browser }) 
     const mixed = groups.filter({ hasText: shared.name });
     const single = groups.filter({ hasText: solo.name });
     await expect(single.locator("summary .ui-info-subtle")).toHaveText("NAS");
+    // 用同一组标题测量不同位数的计数，避免为纯布局断言写入上百条会话。
+    const columns = await groups.locator("summary").evaluateAll(rows => rows.flatMap(row => {
+      const count = row.querySelector("small")!;
+      const original = count.textContent;
+      const positions = ["9", "52", "137"].map(value => {
+        count.textContent = value;
+        const tag = row.querySelector(".ui-info-subtle")!.getBoundingClientRect();
+        return [tag.left, tag.right, count.getBoundingClientRect().right];
+      });
+      count.textContent = original;
+      return positions;
+    }));
+    for (const column of columns) expect(column).toEqual(columns[0]);
     await expect(sidebar.locator("section .ui-info-subtle")).toHaveText("NAS");
     await mixed.locator("summary .ui-info-subtle").press("Enter");
     const note = mixed.getByRole("note");
@@ -2286,7 +2299,10 @@ test("项目环境简称、跨环境筛选与新建目标", async ({ browser }) 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await button("Session list").tap();
-    await single.locator(".ui-info-subtle").tap();
+    const tag = single.locator(".ui-info-subtle");
+    const target = (await tag.boundingBox())!;
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+    await tag.tap();
     await expect(single.getByRole("note")).toHaveText("家庭服务器");
     await page.keyboard.press("Escape");
     await expect(single).not.toHaveAttribute("open");

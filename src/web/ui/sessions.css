@@ -286,9 +286,26 @@
 .project-group {
   margin-top: 6px;
 }
-/* 有环境简称时让出文件夹图标的位置，保持标题可读宽度。 */
+/* 固定计数列和操作列，避免位数变化或新建入口切换时挤动环境标签。 */
 .project-group summary:has(.ui-info-subtle) {
-  gap: 5px;
+  gap: 4px;
+  padding-inline-end: 0;
+}
+@media (min-width: 760px) {
+  /* 窄侧栏借用两侧留白，给常用项目名保留单行空间。 */
+  .project-group summary:has(.ui-info-subtle) {
+    margin-inline: -6px;
+  }
+}
+.project-group summary:has(.ui-info-subtle) > small {
+  min-width: calc(3ch + 1px);
+  margin-inline-start: 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.project-group summary:has(.ui-info-subtle) .icon-button {
+  width: var(--ui-session-row);
+  min-width: var(--ui-session-row);
 }
 .project-management-row > strong {
   min-width: 0;
