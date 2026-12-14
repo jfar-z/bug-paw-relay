@@ -1,4 +1,6 @@
 import { BoardConfirmations, SessionBoardCard, useBoardConfirmations, type BoardCard } from "./session-boards.js";
+import { goalCapability } from "../shared/session-goals.js";
+import { GoalHistory, useSessionGoals } from "./session-goals.js";
 import { slashInput } from "../shared/slash-commands.js";
 import { canPoll, pollDelay } from "./api.js";
 import { SessionLightConfirmations, SessionPublication, useSessionLightConfirmations, useSessionPublications } from "./light-apps.js";
@@ -338,7 +340,7 @@ export function Sessions({
   const [configuring, setConfiguring] = useState(false);
   const recent = selected ? [] : state.sessions.filter((s: Session) => !s.archived).slice(0, 6);
   const [list, setList] = useState(!selected && !recent.length);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const [fileHref, setFileHref] = useState("");
   const fileSession = useRef("");
   useEffect(() => setFileHref(""), [selected]);
@@ -390,7 +392,7 @@ export function Sessions({
     setMentions([]);
     setPending(null);
     setConfiguring(false);
-    setBusy(false);
+    setSending(false);
     // 手机有近期活动时先展示正文区域，保留顶部的会话抽屉入口。
     setList(!selected && !recent.length);
     follow.current = true;
@@ -431,6 +433,7 @@ export function Sessions({
       try {
         const snapshot = await api("/sessions/" + session.id + "/history", undefined, undefined, 30000);
         if (!cancelled) {
+          if (snapshot.goalRevision != null) goals.refresh.current();
           for (const event of snapshot.events || []) {
             sequence.set(event.executionId, Math.max(sequence.get(event.executionId) || 0, event.sequence || 0));
           }
@@ -544,6 +547,7 @@ export function Sessions({
         if (data.title) revisions.title++;
         if (data.title) setHistory((h: any) => ({ ...h, title: data.title }));
       } else if (data.type === "update") {
+        if (data.goalChanged) goals.refresh.current();
         const event = data.event;
         // 迟到序号仅补时间线，旧交互不能取代已处理的新状态。
         const fresh = data.executionId === currentSession.current?.executionId &&
@@ -819,22 +823,50 @@ export function Sessions({
     if (commandReceipt && session?.executionId === commandReceipt.executionId && ["completed", "cancelled"].includes(session.status))
       setCommandReceipt(null);
   }, [failedCommand, draft, uploads.items.length, session?.status, commandReceipt]);
-  const resumeWhileActive = slashInput(draft)?.name === "resume";
+  const goals = useSessionGoals({
+    id: session && !session.boardLinked && !native && !session.archived ? session.id : undefined,
+    runtime: session?.runtime,
+    online: navigator.onLine && !!environment?.online,
+    capable: !!environment?.capabilities?.includes(goalCapability),
+    active, status,
+    executionId: history?.executionId || session?.executionId,
+    disabled: sending || configuring || deletedAgent || !runtimeEnabled,
+    clearDraft: () => { setDraft(""); setMentions([]); },
+    reconcile: () => {
+      refreshHistory.current();
+      void refreshState.current?.();
+    },
+  });
+  const busy = sending || goals.busy;
+  const draftCommand = slashInput(draft)?.name;
+  const goalCommand = draftCommand === "goal";
+  const activeSend = draftCommand === "resume" || goalCommand || goals.retained;
+  // 原生等待交互时只允许明确的控制命令，补充要求不能绕过审批或提问。
   const send = async (text = draft, literal = false) => {
+    if (busy || configuring || session?.archived || !runtimeEnabled || deletedAgent) return;
+    const command = !literal && slashInput(text);
+    const hasReferences = !!(mentions.length || uploads.items.length);
+    if (command && command.name === "goal") {
+      setCommandError("");
+      if (hasReferences) return setCommandError(feedback("goal.attachments"));
+      return goals.command(command.args);
+    }
+    if (active && goals.retained && !(command && command.name === "resume")) {
+      setCommandError("");
+      if (hasReferences || text.trimStart().startsWith("/"))
+        return setCommandError(feedback("web.goal.textOnly"));
+      if (text.trim()) goals.supplement(text.trim());
+      return;
+    }
     if (
       (!text.trim() && !uploads.attachments.length) ||
       uploads.blocked ||
-      deletedAgent ||
-      busy ||
-      configuring ||
-      (active && (literal || slashInput(text)?.name !== "resume")) ||
-      session?.archived ||
-      !runtimeEnabled ||
+      (active && !(command && command.name === "resume")) ||
       !environment?.online
     )
       return;
     const id = session.id;
-    const command = !literal && slashInput(text);
+    goals.resetFeedback();
     // 响应丢失时相同草稿重用编号；文字、引用或目标变化才生成新操作。
     const fingerprint = JSON.stringify([
       id,
@@ -857,7 +889,7 @@ export function Sessions({
     const attachments = uploads.attachments;
     const displayText = attachmentMessage(text, attachments);
     const previousMatches = sendIdentity.current.previousMatches;
-    setBusy(true);
+    setSending(true);
     setError("");
     setCommandError("");
     follow.current = true;
@@ -967,7 +999,7 @@ export function Sessions({
       });
       setError(caughtFeedback(e as Error));
     } finally {
-      if (current.current === id) setBusy(false);
+      if (current.current === id) setSending(false);
     }
   };
   /** 配置写入成功后再刷新索引，发送期间保持配置与实际执行一致。 */
@@ -1499,6 +1531,8 @@ export function Sessions({
               </Suspense>
             ) : (
             <>
+            {goals.bar}
+            {goals.dialog}
             <BoardConfirmations key={"board:" + session.id} collection={boardConfirmations} sessionId={session.id} />
             <SessionLightConfirmations
               key={session.id}
@@ -1593,6 +1627,7 @@ export function Sessions({
                     />
                   ),
                 )}
+                <GoalHistory results={history?.goalResults} starts={history?.executionStarts} />
                 {pendingVisible && (
                   <article className="message user-message">
                     <MessageIdentity user status={pending.status} />
@@ -1612,7 +1647,7 @@ export function Sessions({
                   !historyLoading &&
                   !error && !historyError && !syncIncomplete &&
                   !history?.historyError &&
-                  !timeline.length &&
+                  !timeline.length && history?.goalRevision == null &&
                   !pending && (
                     <p className="note">
                       {tr("web.sendYourFirstMessageToolOperationsRunInThe")}
@@ -1708,6 +1743,7 @@ export function Sessions({
                   setFileHref(href);
                 }}
               />
+              {goals.feedback}
               {!commandDialog && <ErrorBox error={commandError} />}
               {failedCommand && (
                 <Button
@@ -1726,13 +1762,14 @@ export function Sessions({
                 value={draft}
                 mentions={mentions}
                 onChange={(text, refs) => {
+                  goals.resetFeedback();
                   setCommandError("");
                   setDraft(text);
                   setMentions(refs);
                 }}
                 onSend={() => void send()}
               />
-              {slashInput(draft) && (
+              {slashInput(draft) && !goalCommand && (
                 <Button
                   variant="ghost"
                   disabled={
@@ -1817,6 +1854,7 @@ export function Sessions({
                   />
                 </Row>
                 <Row>
+                  {goals.entry}
                   {session.executionId &&
                     [
                       "running",
@@ -1855,8 +1893,8 @@ export function Sessions({
                       busy ||
                       session.archived ||
                       (!draft.trim() && !uploads.attachments.length) ||
-                      uploads.blocked ||
-                      (active && !resumeWhileActive) ||
+                      (uploads.blocked && !goalCommand) ||
+                      (active && !activeSend) ||
                       !runtimeEnabled ||
                       !environment?.online
                     }

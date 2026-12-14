@@ -226,6 +226,8 @@ export class Service {
       // 环境账本中的审批事件仅含结构化标识，完整转发以保留长会话中的归属。
       ...(history.autoApprovalEvents ? { autoApprovalEvents: history.autoApprovalEvents } : {}),
       ...(history.boardCards ? { boardCards: history.boardCards } : {}),
+      // 条件是用户输入的纯文本，长串字符也要能在历史中完整回看。
+      ...(history.goalResults ? { goalResults: history.goalResults } : {}),
       // 问答契约是纯文本结构，必须逐字回显，不能套用工具日志的长编码裁剪。
       ...(history.questionRecords
         ? { questionRecords: history.questionRecords }
@@ -538,10 +540,15 @@ export class Service {
         ),
       }));
     if (kind === "sessions") {
+      // 与目标接口按相同的历史执行范围隐藏入口，避免逐会话查询。
+      const linked = new Set(this.store.db.prepare(
+        "SELECT DISTINCT session_id FROM executions WHERE item_id IS NOT NULL",
+      ).all().map(row => row.session_id));
       return this.store
         .list(kind)
         .map((session) => ({
           ...session,
+          ...(linked.has(session.id) ? { boardLinked: true } : {}),
           pinOrder: session.pinOrder ?? null,
           lastUserMessageAt: session.lastUserMessageAt ?? null,
         }))

@@ -21,6 +21,7 @@ export default defineConfig({
     "slash-commands-browser.spec.ts",
     "connector-console-browser.spec.ts",
     "session-browser.spec.ts",
+    "session-goals-browser.spec.ts",
     "user-questions-browser.spec.ts",
     "files-browser.spec.ts",
     "chat-mermaid-browser.spec.ts",

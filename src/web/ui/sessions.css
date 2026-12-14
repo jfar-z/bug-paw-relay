@@ -483,3 +483,106 @@
     display: none;
   }
 }
+
+/* 目标详情单独滚动，长条件不会挤走原生交互与输入区。 */
+.session-goal {
+  flex: none;
+  width: min(100%, 780px);
+  min-width: 0;
+  margin: 4px auto;
+  padding-inline: 12px;
+  border-radius: var(--radius);
+  background: var(--surface-soft);
+  font-size: 14px;
+}
+.session-goal summary,
+.goal-history summary {
+  cursor: pointer;
+  color: var(--accent-strong);
+  min-height: 44px;
+  line-height: 1.5;
+  padding-block: 11px;
+}
+.session-goal summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.session-goal summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.session-goal[open] summary::before {
+  transform: rotate(45deg);
+}
+.goal-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--secondary);
+}
+.session-goal[open] .goal-preview {
+  visibility: hidden;
+}
+.goal-body {
+  max-height: min(28dvh, 280px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 10px;
+}
+.goal-body .row {
+  flex-wrap: wrap;
+}
+.goal-history {
+  font-size: 14px;
+  margin-block: 8px;
+}
+.goal-history article {
+  border-top: 1px solid var(--border);
+  padding-block: 12px;
+}
+.goal-text {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.goal-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--secondary);
+}
+.goal-stats:not(:empty) {
+  margin-bottom: 10px;
+}
+.goal-stats b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.goal-note {
+  display: block;
+  color: var(--secondary);
+  margin-block: 4px;
+}
+.goal-previous {
+  max-height: 18dvh;
+  overflow: auto;
+}
+@container composing (max-height: 480px) {
+  .session-goal .goal-body {
+    max-height: 14cqh;
+  }
+  .chat:has(.mention-input textarea:focus) .session-goal .goal-body {
+    display: none;
+  }
+  .chat:has(.mention-input textarea:focus) .session-goal .goal-preview {
+    visibility: visible;
+  }
+}

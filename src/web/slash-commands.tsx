@@ -31,7 +31,9 @@ export function commandRows(catalog: Catalog, runtime: string) {
       name,
       description: t("web.commands." + name),
       label: "Relay",
-      hint: ["rename", "resume"].includes(name)
+      hint: name === "goal" && runtime === "claude"
+        ? t("web.commands.goalClaudeHint")
+        : ["rename", "resume", "goal"].includes(name)
         ? t("web.commands." + name + "Hint")
         : "",
     })),

@@ -1122,6 +1122,8 @@ export class Engine {
           .map((e) => this.store.executionRuntimeConfig(e.id))
           .filter(Boolean)
           .at(-1),
+        // 仅使用过目标的会话需要在页面恢复时额外打开 CLI 核实原生状态。
+        ...(session.goalExecutionId ? { goalRevision: session.goalRevision ?? 0 } : {}),
         goalResults: executions.filter(e => e.goalResult).map(e => ({
           executionId: e.id, goal: e.goalResult,
         })),

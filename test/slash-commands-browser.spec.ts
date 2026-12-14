@@ -8,7 +8,7 @@ import { digest } from "../src/server/security.js";
 import { commandCapability } from "../src/shared/slash-commands.js";
 
 /** 真实页面和 HTTP 负责分派，节点替身控制发现失败与模型列表。 */
-test("管理命令、手机补全及四种接管操作", async ({ page, context }) => {
+test("管理命令、手机补全及固定接管操作", async ({ page, context }) => {
   const dir = mkdtempSync(join(tmpdir(), "relay-command-ui-"));
   const options = {
     dataDir: dir,
@@ -115,7 +115,8 @@ test("管理命令、手机补全及四种接管操作", async ({ page, context 
       await input.press("Enter");
     }
     await input.fill("/");
-    await expect(page.getByRole("option")).toHaveCount(5);
+    await expect(page.getByRole("option")).toHaveCount(6);
+    await expect(page.getByRole("option", { name: /goal.*pause/ })).toHaveCount(1);
     await input.fill("/re");
     await expect(page.getByRole("option")).toHaveCount(2);
     await input.press("ArrowDown");

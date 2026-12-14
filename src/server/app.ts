@@ -1293,10 +1293,13 @@ export async function createApp(options: AppOptions) {
       }).strict(),
     ]).parse(req.body);
     reply.header("Cache-Control", "no-store");
+    const env = store.get("environments", req.params.id);
+    // 仅终端模式没有 SDK 目标入口，配置清单也不展示该固定命令。
+    const fixed = input.runtime === "claude" && env.tools?.claude?.mode === "environment"
+      ? fixedCommands.filter(name => name !== "goal") : fixedCommands;
     if (!("projectId" in input)) {
-      const env = store.get("environments", req.params.id);
       ensure(env.approved && !env.revoked, "FORBIDDEN", i18nMessage("errors.FORBIDDEN.the.environment.is.not.accessible"), 403);
-      return { fixed: fixedCommands, items: [] };
+      return { fixed, items: [] };
     }
     const scope = commandScope.parse({ ...input, environmentId: req.params.id });
     const peer = commandPeer(service, scope);
@@ -1305,7 +1308,7 @@ export async function createApp(options: AppOptions) {
       ? await peer.call("commands.save", { ...scope, change: input.change })
       : await peer.call("commands.list", { ...scope, cached: input.cached });
     ensure(commandPeer(service, scope) === peer, "OFFLINE", i18nMessage("slash.stale"), 409);
-    return input.change ? { item: commandEntry.parse(result) } : { fixed: fixedCommands, items: commandEntry.array().parse(result).filter(row => row.name !== "goal") };
+    return input.change ? { item: commandEntry.parse(result) } : { fixed, items: commandEntry.array().parse(result).filter(row => row.name !== "goal") };
   });
   app.post<{ Params: { id: string } }>("/api/sessions/:id/commands", async (req, reply) => {
     const session = store.get("sessions", req.params.id);
