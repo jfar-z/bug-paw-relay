@@ -823,7 +823,9 @@ export function SessionSidebar({
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     if (chat) chat.inert = true;
-    sidebar.querySelector<HTMLButtonElement>(".session-sidebar-close")?.focus();
+    // 手机抽屉打开时聚焦已展开项目中的当前会话，避免回到列表顶部。
+    const activeRow = sidebar.querySelector<HTMLButtonElement>('details[open] .session[aria-current="true"]');
+    (activeRow ?? sidebar.querySelector<HTMLButtonElement>(".session-sidebar-close"))?.focus();
     const key = (event: KeyboardEvent) => {
       // 下拉列表和顶层确认框先处理自己的键盘操作，不能顺带关闭抽屉。
       if (document.querySelector("dialog[open], .select-options")) return;

@@ -19,6 +19,7 @@ export const webMessages = {
   "jump.stageCount": {"zh-CN": "{stage}（{count}）", "en": "{stage} ({count})"},
   "jump.models": {"zh-CN": "前往配置模型", "en": "Configure a model"},
   "jump.new": {"zh-CN": "还没有工作台会话", "en": "No workbench conversations yet"},
+  "session.recentActivity": {"zh-CN": "近期活动", "en": "Recent activity"},
   "jump.open": {"zh-CN": "打开会话列表", "en": "Browse sessions"},
   "monitor.traffic": {"zh-CN": "网络流量", "en": "Network traffic"},
   "monitor.window": {"zh-CN": "流量时间窗口", "en": "Traffic window"},

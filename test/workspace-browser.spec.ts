@@ -96,7 +96,7 @@ test("快速跳转、专注阅读、筛选与阶段定位", async ({ page, conte
     await expect(page.getByRole("option")).toHaveCount(1);
     await search.press("Enter");
     await expect(page).toHaveURL(url + "/#chat/" + session.id);
-    const sessionSearch = page.getByPlaceholder("搜索会话");
+    const sessionSearch = page.getByPlaceholder("搜索会话", { exact: true });
     await sessionSearch.fill("FRONT");
     await expect(page.locator(".session-entry strong")).toBeVisible();
     await button("清空搜索").click();
@@ -133,6 +133,94 @@ test("快速跳转、专注阅读、筛选与阶段定位", async ({ page, conte
     await search.fill("Ocean");
     await expect(page.getByRole("option")).toHaveCount(2);
   } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** 跨项目近期活动与深链共用侧栏定位，置顶及手动折叠不受轮询影响。 */
+test("近期活动、跨页定位与置顶例外", async ({ page, context }) => {
+  const dir = await mkdtemp(join(tmpdir(), "relay-recent-"));
+  const options = {
+    dataDir: dir,
+    publicUrl: "http://127.0.0.1",
+    webDir: resolve("dist/web"),
+    secureCookie: false,
+  };
+  const { app, store, service } = await createApp(options);
+  try {
+    const cookie = randomUUID();
+    store.put("users", { username: "fixture" }, "owner");
+    store.db.prepare("INSERT INTO auth_sessions VALUES(?,?,?)")
+      .run(digest(cookie), "owner", Date.now() + 600000);
+    const env = store.put("environments", { name: "Linux", approved: true, roots: [] });
+    const projects = Array.from({ length: 24 }, (_, i) =>
+      store.put("projects", { name: "项目 " + (i + 1), directories: [] }));
+    service.saveSessionProjectOrder(projects.map(p => p.id));
+    const names = ["排查看板更新延迟", "调整首页导航", "同步项目文档", "梳理移动端反馈".repeat(16), "回归登录流程", "确认版本计划", "旧会话", "已归档"];
+    const sessions = names.map((title, i) => store.put("sessions", {
+      title, projectId: projects[23 - i].id, environmentId: env.id,
+      runtime: i % 2 ? "claude" : "codex", status: i ? "completed" : "running",
+      pinOrder: i === 1 ? 1 : null, archived: i === 7,
+      lastUserMessageAt: new Date(Date.UTC(2026, 10, i === 7 ? 30 : 20 - i)).toISOString(),
+    }));
+    const url = (options.publicUrl = await app.listen({ host: "127.0.0.1", port: 0 }));
+    await context.addCookies([{ name: "relay_session", value: cookie, url }]);
+    await page.goto(url + "/#chat");
+    const recent = page.getByRole("region", { name: "近期活动" });
+    await expect(recent.locator(".resume-copy strong")).toHaveText(names.slice(0, 6));
+    await expect(recent).toContainText("项目 24 · Linux");
+    await page.screenshot({ path: ".vibe/recent-desktop.png", animations: "disabled" });
+    await recent.getByRole("button", { name: "管理项目与目录" }).click();
+    await expect(page.getByRole("dialog", { name: "项目管理" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    const target = page.locator("#session-row-" + sessions[0].id);
+    const group = page.locator(".project-group").last();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await recent.locator(".resume-session").first().press("Enter");
+    await expect(page).toHaveURL(url + "/#chat/" + sessions[0].id);
+    await expect(group).toHaveAttribute("open", "");
+    await expect(target).toBeInViewport({ ratio: 0.99 });
+    await group.locator("summary").click();
+    await page.waitForResponse(r => r.url().endsWith("/api/state/query"));
+    await expect(group).not.toHaveAttribute("open");
+    await page.goto(url + "/#workbench");
+    await page.getByRole("button", { name: "快速跳转", exact: true }).click();
+    const search = page.getByRole("dialog").getByRole("combobox");
+    await search.fill(names[1]);
+    await page.getByRole("option").click();
+    await expect(page.locator(".session.active")).toHaveText(names[1]);
+    await expect(page.locator(".project-group[open]")).toHaveCount(0);
+    await page.goto(url + "/#workbench");
+    await page.locator(".recent-title").filter({ hasText: names[0] }).click();
+    await expect(target).toBeInViewport({ ratio: 0.99 });
+    await expect(group).toHaveAttribute("open", "");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(url + "/#chat");
+    await expect(recent).toBeVisible();
+    await expect(page.locator(".session-list")).toBeHidden();
+    await page.screenshot({ path: ".vibe/recent-phone.png", animations: "disabled" });
+    await recent.getByText(names[0]).click();
+    await expect(page.locator(".chat-heading h2")).toHaveText(names[0]);
+    await expect(group).toHaveAttribute("open", "");
+    await expect(page.locator(".session-list")).toBeHidden();
+    await page.getByRole("button", { name: "会话列表", exact: true }).click();
+    await expect(target.locator(".session")).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("Escape");
+    service.saveLanguage({ preference: "en" });
+    await page.goto(url + "/#chat");
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
+    for (const theme of ["light", "dark", "bug"]) {
+      await page.locator("html").evaluate((el, t) => el.dataset.theme = t, theme);
+      await page.screenshot({ path: ".vibe/recent-en-" + theme + ".png", animations: "disabled" });
+      expect(await page.locator(".session-landing").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  } finally {
+    await page.close();
+    // 路由切换后测试服务可能仍有流式连接，关闭本用例独占的 HTTP 连接。
+    app.server.closeAllConnections();
     await app.close();
     await rm(dir, { recursive: true, force: true });
   }

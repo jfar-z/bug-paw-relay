@@ -1643,6 +1643,7 @@ test("横屏一级导航收起与竖屏恢复", async ({ page }) => {
           // 页面路由先变，列表要等索引返回后才会挂载。
           const drawer = page.locator(".session-list[role=dialog]");
           await expect(drawer).toBeVisible();
+          await expect(drawer.getByRole("button", { name: "关闭会话列表", exact: true })).toBeFocused();
           await page.keyboard.press("Escape");
           await expect(drawer).toBeHidden();
         }

@@ -35,6 +35,7 @@ const surfaceClasses = {
   session: "session",
   suggestion: "suggest",
   recent: "recent-row",
+  resumeSession: "resume-session",
   attachment: "attachment-open",
   activity: "workbench-activity-summary",
   file: "file-link",

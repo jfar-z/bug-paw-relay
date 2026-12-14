@@ -4,6 +4,7 @@ import { canPoll, pollDelay } from "./api.js";
 import { SessionLightConfirmations, SessionPublication, useSessionLightConfirmations, useSessionPublications } from "./light-apps.js";
 import { CliBrandIcon, WorkspaceLayout } from "./ui/index.js";
 import {
+  SurfaceButton,
   SearchInput,
   ConversationHeader,
   ActionMenu,
@@ -25,7 +26,7 @@ import {
   CliAvailabilityNotice,
 } from "./runtime-options.js";
 import type { RuntimeOptions } from "../shared/runtime-options.js";
-import { agentAvailable } from "../shared/contracts.js";
+import { agentAvailable, type Session } from "../shared/contracts.js";
 import { Avatar, MessageIdentity, agentOption } from "./avatar.js";
 import {
   AttachmentPicker,
@@ -38,10 +39,12 @@ import type { Mention } from "../shared/mentions.js";
 import { WorkbenchActivityGroup } from "./workbench-content.js";
 import { CopyMessage, WorkbenchMarkdown } from "./workbench-content.js";
 import { EnvironmentFile } from "./environment-file.js";
-import { SessionCard, SessionBatch } from "./session-management.js";
+import { SessionCard, SessionBatch, SessionStatus } from "./session-management.js";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ChevronRight,
+  History,
   MoreHorizontal,
   LoaderCircle,
   MessageSquarePlus,
@@ -215,6 +218,62 @@ function sessionTargetOptions({ targets }: AgentChoice) {
   });
 }
 
+/** 沿用索引的用户消息顺序，项目置顶和状态变化不影响跨项目的最近活动。 */
+function RecentSessions({ rows, projects, environments, onProjects, navigation }: {
+  navigation: ReactNode;
+  rows: Session[];
+  projects: SessionProject[];
+  environments: SessionEnvironment[];
+  onProjects: () => void;
+}) {
+  const now = new Date();
+  const locale = currentLocale();
+  return (
+    <section className="session-landing" aria-labelledby="recent-activity">
+      <div className="session-landing-inner">
+        <header>
+          {navigation}
+          <h2 id="recent-activity"><History aria-hidden="true" />{tr("session.recentActivity")}</h2>
+          <Button onClick={onProjects} aria-label={tr("jump.projects")} title={tr("jump.projects")}>
+            <Folder /><span className="resume-manage-label">{tr("jump.projects")}</span>
+          </Button>
+        </header>
+        <div className="session-recent-list">
+          {rows.map((row) => {
+            const project = projects.find(p => p.id === row.projectId)?.name;
+            const environment = environments.find(e => e.id === row.environmentId)?.name;
+            const stamp = row.lastUserMessageAt || row.createdAt;
+            const date = new Date(stamp);
+            const time = date.toDateString() === now.toDateString()
+              ? date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+              : date.toLocaleDateString(locale, {
+                  year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+                  month: "short", day: "numeric",
+                });
+            return (
+              <SurfaceButton key={row.id} kind="resumeSession" title={row.title}
+                onClick={() => { location.hash = "chat/" + row.id; }}>
+                <span className="resume-icon" data-cli={row.runtime}>
+                  <CliBrandIcon runtime={row.runtime} />
+                </span>
+                <span className="resume-copy">
+                  <strong>{row.title}</strong>
+                  <small>{[project, environment].filter(Boolean).join(" · ")}</small>
+                </span>
+                <span className="resume-info">
+                  <SessionStatus value={row.status} />
+                  <time dateTime={stamp} title={date.toLocaleString(locale)}>{time}</time>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </SurfaceButton>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** 环境会话只在当前页面内保留已加载内容，离线不写入浏览器持久化缓存。 */
 export function Sessions({
   state,
@@ -253,7 +312,8 @@ export function Sessions({
   const [commandError, setCommandError] = useState<UiFeedback>("");
   const [mentions, setMentions] = useState<Mention[]>([]);
   const [configuring, setConfiguring] = useState(false);
-  const [list, setList] = useState(!selected);
+  const recent = selected ? [] : state.sessions.filter((s: Session) => !s.archived).slice(0, 6);
+  const [list, setList] = useState(!selected && !recent.length);
   const [busy, setBusy] = useState(false);
   const [fileHref, setFileHref] = useState("");
   const fileSession = useRef("");
@@ -307,7 +367,8 @@ export function Sessions({
     setPending(null);
     setConfiguring(false);
     setBusy(false);
-    setList(!selected);
+    // 手机有近期活动时先展示正文区域，保留顶部的会话抽屉入口。
+    setList(!selected && !recent.length);
     follow.current = true;
     if (!session || native) return;
     let cancelled = false;
@@ -981,6 +1042,41 @@ export function Sessions({
     observer.observe(content);
     return () => observer.disconnect();
   }, [session?.id]);
+  // 只响应路由目标的首次就绪。轮询、置顶变化和手动折叠不应再移动侧栏。
+  useLayoutEffect(() => {
+    if (!session) return;
+    if (filter && filter !== session.projectId) setFilter("");
+    if (!session.title.toLowerCase().includes(search.trim().toLowerCase())) setSearch("");
+    setArchiveFilter(session.archived ? "archived" : "active");
+    if (!session.archived && session.pinOrder != null) return;
+
+    // 筛选切换会重建行，等本次提交完成再读取目标，避免滚动正文或抢走输入焦点。
+    let observer: ResizeObserver | undefined;
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById("session-row-" + session.id);
+      const group = row?.closest<HTMLDetailsElement>("details.project-group");
+      const sidebar = row?.closest<HTMLElement>(".session-list");
+      if (!row || !group || !sidebar) return;
+      group.open = true;
+      const locate = () => {
+        if (!sidebar.clientHeight) return;
+        observer?.disconnect();
+        const bounds = sidebar.getBoundingClientRect();
+        const target = row.getBoundingClientRect();
+        if (target.top < bounds.top || target.bottom > bounds.bottom)
+          sidebar.scrollTop += target.top - bounds.top - (bounds.height - target.height) / 2;
+      };
+      // 专注模式下侧栏不参与布局，恢复显示时只定位一次。
+      if (!sidebar.clientHeight) {
+        observer = new ResizeObserver(locate);
+        observer.observe(sidebar);
+      } else locate();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [session?.id]);
   // 置顶顺序来自服务端索引；归档会话始终保留在项目组内。
   const pinned = visible.filter((s: any) => !s.archived && s.pinOrder != null)
     .sort((a: any, b: any) => b.pinOrder - a.pinOrder);
@@ -1057,6 +1153,12 @@ export function Sessions({
       }
       status={s.status}
     />
+  );
+  const listToggle = (
+    <Button placement="sidebar-toggle" shape="icon" aria-expanded={list}
+      onClick={() => setList(!list)} aria-label={tr("web.sessionList")} title={tr("web.sessionList")}>
+      <PanelLeft aria-hidden="true" />
+    </Button>
   );
   return (
     <WorkspaceLayout kind="conversations" open={list}>
@@ -1267,23 +1369,13 @@ export function Sessions({
         </Modal>
       )}
       <ConversationPane>
-        {!session ? (
+        {!session && recent.length > 0 ? (
+          <RecentSessions rows={recent} projects={projects} environments={state.environments}
+            onProjects={onProjects} navigation={listToggle} />
+        ) : !session ? (
           <>
-            {/* 空态入口与会话标题共用顶部位置，避免混入居中说明而难以发现。 */}
             <div className="chat-heading empty-chat-heading">
-              <div>
-                <Button
-                  placement="sidebar-toggle"
-                  shape="icon"
-                  aria-expanded={list} onClick={() => setList(!list)}
-
-                  aria-label={tr("web.sessionList")}
-                  title={tr("web.sessionList")}
-                >
-                  <PanelLeft aria-hidden="true" />
-                </Button>
-                <h2>{tr("web.sessions")}</h2>
-              </div>
+              <div>{listToggle}<h2>{tr("web.sessions")}</h2></div>
             </div>
             <Empty title={tr("web.selectASessionToCollaborate")}>
               <p>{tr("web.sessionsRunInYourDevelopmentEnvironmentClosingThePage")}</p>
@@ -1301,7 +1393,7 @@ export function Sessions({
           <>
             <ConversationHeader
               title={history?.title || session.title}
-              navigation={<Button placement="sidebar-toggle" shape="icon" aria-label={tr("web.sessionList")} aria-expanded={list} onClick={() => setList(!list)}><PanelLeft aria-hidden="true" /></Button>}
+              navigation={listToggle}
               actions={<ActionMenu label={tr("ui.more")} icon={<MoreHorizontal aria-hidden="true" />} items={[
                 { label: tr("web.sessionDetails"), onSelect: () => setDetailsOpen(true) },
                 { label: session.archived ? tr("web.unarchive") : tr("web.archive"), disabled: active, onSelect: () => setConfirm({ ids: [session.id], action: session.archived ? "restore" : "archive" }) },

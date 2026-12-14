@@ -347,7 +347,7 @@ export function SessionBatch({
 }
 
 /** 状态以形状和可访问名称共同表达，未知值不误报为就绪。 */
-function SessionStatus({ value }: { value: string }) {
+export function SessionStatus({ value }: { value: string }) {
   useLocale();
   const icons: Record<string, typeof Circle> = {
     idle: Circle,

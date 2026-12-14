@@ -313,3 +313,150 @@
 .session-publication-version {
   font-size: 13px;
 }
+
+/* 近期活动独立滚动，按正文可用宽度重排时间，兼顾平板与手机。 */
+.session-landing {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  container-type: inline-size;
+  padding: 5px;
+}
+.session-landing-inner {
+  max-width: 740px;
+  margin: 0 auto;
+  padding-block: clamp(24px, 8vh, 96px) 24px;
+}
+.session-landing header,
+.session-landing h2,
+.resume-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.session-landing header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.session-landing h2 {
+  font-size: 21px;
+  margin: 0;
+}
+.session-landing h2 svg {
+  color: var(--accent);
+  width: 21px;
+}
+.session-recent-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 5px;
+  box-shadow: var(--lift);
+}
+.resume-session {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+  width: 100%;
+  padding: 16px 14px;
+  border: 0;
+  position: relative;
+}
+.resume-session + .resume-session::before {
+  content: "";
+  position: absolute;
+  inset: 0 14px auto 66px;
+  height: 1px;
+  background: var(--border);
+}
+.resume-session:is(:hover, :focus-visible) {
+  background: var(--surface-soft);
+}
+.resume-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+.resume-icon[data-cli="claude"] {
+  color: var(--waypoint);
+  background: color-mix(in srgb, var(--waypoint) 11%, transparent);
+}
+.resume-copy {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.resume-copy strong,
+.resume-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resume-copy strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.resume-info,
+.resume-copy small,
+.resume-session > svg {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.resume-info time {
+  min-width: 76px;
+  text-align: end;
+}
+@container (max-width: 520px) {
+  .session-landing-inner {
+    padding-top: 16px;
+  }
+  .session-landing h2 {
+    font-size: 17px;
+    gap: 6px;
+  }
+  .resume-session {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 13px 9px;
+  }
+  .resume-session > svg {
+    display: none;
+  }
+  .resume-session + .resume-session::before {
+    left: 57px;
+  }
+  .resume-info {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+  }
+  .resume-info time {
+    min-width: 0;
+  }
+}
+@media (max-width: 759px) {
+  .session-landing-inner {
+    padding-top: 0;
+  }
+  .session-landing header {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .session-landing h2 {
+    flex: 1;
+    font-size: 17px;
+  }
+  .session-landing h2 svg,
+  .resume-manage-label {
+    display: none;
+  }
+}

@@ -105,9 +105,8 @@ test("环境会话即时回显、流式工具、刷新恢复、批量归档删�
     // 空态入口必须位于顶部左侧，并能打开和关闭会话抽屉。
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(base + "/#chat");
-    await page
-      .getByRole("button", { name: "关闭会话列表", exact: true })
-      .click();
+    await expect(page.getByRole("region", { name: "近期活动" })).toBeVisible();
+    await expect(page.locator(".session-list")).toBeHidden();
     const entry = page.getByRole("button", { name: "会话列表", exact: true });
     await expect(entry).toBeVisible();
     const entryBox = (await entry.boundingBox())!;
@@ -948,7 +947,7 @@ test("环境会话即时回显、流式工具、刷新恢复、批量归档删�
       ),
     ).toBe(true);
     await page.getByRole("button", { name: "会话列表", exact: true }).click();
-    await page.locator(".project-group:not([open]) summary").first().click();
+    await expect(page.locator(".project-group[open] .session.active")).toBeVisible();
     await checkSessionDrawer(page, "会话列表");
     const card = page.locator(".session-entry > .session").first();
     // 单行列表隐藏附加信息，状态保留可访问名称，移动端行高不超过触控目标。
@@ -1250,6 +1249,7 @@ test("新建会话的职责、目录、权限与移动端选择", async ({ page,
           "data-theme",
           theme,
         );
+        await phone.getByRole("button", { name: "Session list", exact: true }).tap();
         await phone.getByRole("button", { name: /New session:.*单目标/ }).tap();
         const option = phone.getByRole("option", {
           name: longName,
@@ -1289,6 +1289,7 @@ test("新建会话的职责、目录、权限与移动端选择", async ({ page,
       await expect(phone.getByRole("option", { name: "Auto-approve" })).toHaveAttribute("aria-selected", "true");
       await phone.keyboard.press("Escape");
       await phone.goto(base + "/#chat");
+      await phone.getByRole("button", { name: "Session list", exact: true }).tap();
       const projectTrigger = phone.getByRole("button", {
         name: /New session:.*测试项目/,
       });
@@ -1640,6 +1641,7 @@ test("会话项目紧凑分组与手动排序", async ({ browser }) => {
     expect(initialSessions).toHaveLength(2);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 });
+      if (width === 390) await page.getByRole("button", { name: "会话列表", exact: true }).tap();
       for (const expanded of [false, true]) {
         const geometry = await groups.evaluateAll((items) => items.map((item) => {
           const group = item.getBoundingClientRect();
@@ -1741,6 +1743,7 @@ test("会话项目紧凑分组与手动排序", async ({ browser }) => {
         service.saveLanguage({ preference: locale });
         await page.evaluate((theme) => localStorage.setItem("relay-theme", theme), theme);
         await page.reload();
+        await page.getByRole("button", { name: locale === "en" ? "Session list" : "会话列表", exact: true }).tap();
         const managementLabel = locale === "en" ? "Project management" : "项目管理";
         await page.getByRole("button", { name: managementLabel, exact: true }).tap();
         const modal = page.getByRole("dialog", { name: managementLabel });
@@ -1802,7 +1805,9 @@ test("环境会话置顶与取消置顶", async ({ browser }) => {
     await expect(sidebar).toBeVisible();
     const groupA = sidebar.locator(".project-group").filter({ has: page.getByText("A", { exact: true }) });
     const groupB = sidebar.locator(".project-group").filter({ has: page.getByText("B", { exact: true }) });
-    await expect(sidebar.locator(".project-group[open]")).toHaveCount(0);
+    await expect(groupA).toHaveAttribute("open", "");
+    await groupA.locator("summary").press("Enter");
+    await expect(groupA).not.toHaveAttribute("open");
     await groupA.locator("summary").press("Enter");
     await expect(groupB).not.toHaveAttribute("open");
     await button("会话操作：Alpha").press("Enter");
@@ -2064,8 +2069,8 @@ for (const [total, outcome] of [
       });
       if (mobileArchive) {
         await button(label("sessionList")).click();
-        await button(label("viewArchive")).click();
-        await page.locator(".project-group summary").click();
+        await expect(button(label("backToRecentSessions"))).toBeVisible();
+        await expect(page.locator(".project-group[open] .session.active")).toBeVisible();
       }
       await page.getByPlaceholder(label("searchSessions")).fill("Test ");
       await button(label("sessionActionsAlternative556") + "Test 0").click();

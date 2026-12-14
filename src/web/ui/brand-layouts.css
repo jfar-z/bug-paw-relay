@@ -142,6 +142,8 @@ dialog {
   .split.show-list > .session-list {
     transform: translateX(0);
     visibility: visible;
+    /* 打开时立即允许键盘聚焦，关闭时仍等抽屉滑出再隐藏。 */
+    transition-property: transform;
   }
   .session-list > * {
     flex-shrink: 0;

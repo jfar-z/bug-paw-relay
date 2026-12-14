@@ -82,3 +82,9 @@ The authenticated shell exposes Quick switch in the header and via Ctrl/Command 
 Use SearchInput for clearable filters. The clear action returns focus to the field. Matching session groups expand temporarily and keep manual expansion intact. The board catalog filters by project, board name and pending count. Jump to stage uses the same filtered lanes as the board and moves keyboard focus to the selected lane. Light Apps filters by title and source project.
 
 The server workspace uses ui/workspace.css for navigation, conversation, collection and sign-in layouts. Palette and illustration colors live in ui/tokens.css. The local console uses the shared tokens and controls without the server shell. Run the workspace browser test alongside the component screenshots when changing navigation.
+
+## Session landing and navigation
+
+When no conversation is selected, the Sessions page shows up to six active conversations across projects in server activity order. The resumeSession surface button opens the conversation. The project manager remains available with or without recent activity. The mobile drawer stays closed when the landing list is visible.
+
+A conversation link expands its project once and scrolls only the session sidebar as needed. Pinned conversations remain in their own section. On mobile, opening the drawer focuses the selected conversation inside an expanded project. Polling preserves manual collapse and scrolling.
