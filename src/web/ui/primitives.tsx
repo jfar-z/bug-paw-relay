@@ -765,12 +765,12 @@ export function PermissionSelect({
   );
 }
 
-/** 设备判定独立于窗口宽度和外接键盘。iPadOS 使用桌面站点时会自报为 Mac。 */
+/** 触屏电脑也可能没有悬停能力，不能按指针类型或窗口宽度切换发送方式。 */
 export const isMobileComposer =
   typeof window !== "undefined" &&
-  (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
-    (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) ||
-    (navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse) and (hover: none)").matches));
+  (/\b(Android|iPhone|iPad|iPod|HarmonyOS)\b/i.test(navigator.userAgent) ||
+    // iPadOS 请求桌面站点时自报为 Mac，仍应保留移动端回车换行。
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
 /** 移动端普通回车交给文本框原生编辑，组合键仍显式换行。 */
 export function composerKeyDown(

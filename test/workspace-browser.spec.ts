@@ -278,7 +278,15 @@ test("近期活动、跨页定位与置顶例外", async ({ page, context }) => 
   }
 });
 
-/** 用真实会话接口核对发送次数和原文，只替换模型执行与环境对端。 */
+test.describe("触屏电脑回车发送", () => {
+  test.use({
+    hasTouch: true,
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36",
+  });
+
+  testMessageSend("工作台和环境会话的组合键换行，单按回车发送");
+});
+
 test.describe("移动端回车编辑", () => {
   test.use({
     isMobile: true,
@@ -287,7 +295,12 @@ test.describe("移动端回车编辑", () => {
     viewport: { width: 390, height: 844 },
   });
 
-  test("工作台和环境会话只在轻点发送后提交一条多行消息", async ({ page, context }) => {
+  testMessageSend("工作台和环境会话只在轻点发送后提交一条多行消息");
+});
+
+/** 用真实会话接口核对发送次数和原文，只替换模型执行与环境对端。 */
+function testMessageSend(title: string) {
+  test(title, async ({ page, context, isMobile }) => {
     const dir = await mkdtemp(join(tmpdir(), "relay-mobile-send-"));
     const options = {
       dataDir: dir,
@@ -340,6 +353,25 @@ test.describe("移动端回车编辑", () => {
         await page.goto(url + "/#" + route);
         const input = page.locator(".composer textarea");
         const hint = page.locator(".composer + .footnote");
+        if (!isMobile) {
+          await changeServerLanguage(page, "en");
+          await expect(hint).toHaveText("Enter to send · Shift / Ctrl / ⌘ + Enter for a new line");
+          await changeServerLanguage(page, "zh-CN");
+          await expect(hint).toHaveText("Enter 发送 · Shift / Ctrl / ⌘ + Enter 换行");
+          await expect(page.getByRole("button", { name: "发送", exact: true })).toHaveAttribute("title", "发送（Enter）");
+          for (const key of ["Control", "Shift", "Meta", "Alt"]) {
+            await input.fill("甲乙");
+            await input.press("ArrowLeft");
+            await input.press(key + "+Enter");
+            await expect(input).toHaveValue("甲\n乙");
+          }
+          expect(sent).toHaveLength(0);
+          await input.press("Enter");
+          await expect(input).toHaveValue("");
+          await expect(page.locator(".messages .user-message")).toHaveCount(1);
+          expect(sent.splice(0)).toEqual(["甲\n乙"]);
+          continue;
+        }
         await expect(input).toHaveAttribute("enterkeyhint", "enter");
         await changeServerLanguage(page, "en");
         await expect(hint).toHaveText("Enter for a new line · Tap ↑ to send");
@@ -411,12 +443,13 @@ test.describe("移动端回车编辑", () => {
         await expect(page.locator(".messages .user-message")).toHaveCount(1);
         expect(sent.splice(0)).toEqual(["甲\n\n丙乙"]);
       }
-      expect(store.list("workbench")[0].transcript).toEqual([{ role: "user", text: "甲\n\n丙乙" }]);
-      expect(executions).toEqual(["甲\n\n丙乙"]);
+      const text = isMobile ? "甲\n\n丙乙" : "甲\n乙";
+      expect(store.list("workbench")[0].transcript).toEqual([{ role: "user", text }]);
+      expect(executions).toEqual([text]);
     } finally {
       await page.close();
       await app.close();
       await rm(dir, { recursive: true, force: true });
     }
   });
-});
+}
