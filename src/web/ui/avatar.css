@@ -88,7 +88,7 @@
 .avatar-upload input[type="file"] {
   max-width: 100%;
 }
-@media (min-width: 760px) and (orientation: landscape) {
+@media (orientation: landscape) {
   /* 收起导航时与单个主题切换按钮保持相同触控尺寸。 */
   .rail-collapsed .rail .profile .profile-logout {
     --icon-button-size: 44px;

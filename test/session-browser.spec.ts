@@ -2071,7 +2071,12 @@ for (const [total, outcome] of [
       await button(label("sessionActionsAlternative556") + "Test 0").click();
       await page.getByRole("menuitem", { name: label("selectMultiple") }).click();
       if (total === 200) {
-        await page.locator(".project-group summary").click();
+        // 命中搜索会展开项目，仍可手动折叠、恢复后继续区间操作。
+        const group = page.locator(".project-group");
+        await expect(group).toHaveAttribute("open", "");
+        await group.locator("summary").click();
+        await expect(group).not.toHaveAttribute("open");
+        await group.locator("summary").click();
         const rows = page.locator(".session-entry:visible");
         const pick = (index: number) => rows.nth(index).locator("button[title]").first();
         await pick(5).click();

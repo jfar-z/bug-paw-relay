@@ -4,6 +4,7 @@ import { canPoll, pollDelay } from "./api.js";
 import { SessionLightConfirmations, SessionPublication, useSessionLightConfirmations, useSessionPublications } from "./light-apps.js";
 import { CliBrandIcon, WorkspaceLayout } from "./ui/index.js";
 import {
+  SearchInput,
   ConversationHeader,
   ActionMenu,
   Metadata,
@@ -39,7 +40,7 @@ import { CopyMessage, WorkbenchMarkdown } from "./workbench-content.js";
 import { EnvironmentFile } from "./environment-file.js";
 import { SessionCard, SessionBatch } from "./session-management.js";
 import { createPortal } from "react-dom";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   MoreHorizontal,
   LoaderCircle,
@@ -77,6 +78,18 @@ import {
 import "./ui/sessions.css";
 import "./ui/session-attachments.css";
 const ClaudeTerminal = lazy(() => import("./claude-terminal.js"));
+
+/** 搜索只临时展开命中的项目。清空或更改关键词后恢复手动折叠状态。 */
+function ProjectGroup({ reveal, children }: { reveal: boolean; children: ReactNode }) {
+  const group = useRef<HTMLDetailsElement>(null);
+  useLayoutEffect(() => {
+    const node = group.current;
+    if (!node || !reveal || node.open) return;
+    node.open = true;
+    return () => { node.open = false; };
+  }, [reveal]);
+  return <details ref={group} className="project-group">{children}</details>;
+}
 
 type SessionDirectory = {
   environmentId: string;
@@ -510,7 +523,7 @@ export function Sessions({
   const visible = state.sessions.filter(
     (s: any) =>
       (!filter || s.projectId === filter) &&
-      s.title.includes(search) &&
+      s.title.toLowerCase().includes(search.trim().toLowerCase()) &&
       !!s.archived === (archiveFilter === "archived"),
   );
   useEffect(() => {
@@ -1069,12 +1082,7 @@ export function Sessions({
             <Folder aria-hidden="true" />
           </Button>
         </div>
-        <Input
-          variant="search"
-          value={search}
-          placeholder={tr("web.searchSessions")}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <SearchInput label={tr("web.searchSessions")} value={search} onChange={setSearch} />
         <div className="section-label">
           {archiveFilter === "archived"
             ? tr("web.archivedSessions")
@@ -1133,7 +1141,7 @@ export function Sessions({
               [...choices.values()].flatMap((choice) => [...choice.targets]),
             );
             return (
-              <details className="project-group" key={p.id}>
+              <ProjectGroup key={p.id} reveal={!!search.trim() && matches.length > 0}>
                 <summary>
                   <Folder size={15} />
                   <strong>{p.name}</strong>
@@ -1221,7 +1229,7 @@ export function Sessions({
                         : tr("web.noSessionsInThisProjectYet")}
                   </p>
                 )}
-              </details>
+              </ProjectGroup>
             );
           })}
         {!projects.length && (
@@ -1278,7 +1286,15 @@ export function Sessions({
               </div>
             </div>
             <Empty title={tr("web.selectASessionToCollaborate")}>
-              {tr("web.sessionsRunInYourDevelopmentEnvironmentClosingThePage")}
+              <p>{tr("web.sessionsRunInYourDevelopmentEnvironmentClosingThePage")}</p>
+              <Row>
+                <Button variant="primary" onClick={onProjects}>
+                  <Folder />{tr("jump.projects")}
+                </Button>
+                <div className="browse-sessions">
+                  <Button onClick={() => setList(true)}>{tr("jump.open")}</Button>
+                </div>
+              </Row>
             </Empty>
           </>
         ) : (

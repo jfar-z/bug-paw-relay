@@ -30,6 +30,7 @@ import {
   Panel,
   Row,
   Sections,
+  SearchInput,
   Textarea,
 } from "./ui/index.js";
 
@@ -555,7 +556,11 @@ export function SessionLightConfirmations({
 export function LightAppsPage({ sources }: { sources: Sources }) {
   useLocale();
   const [listed, setListed] = useState(true);
+  const [query, setQuery] = useState("");
   const collection = useRows<App>("/light-apps?listed=" + listed);
+  const projectNames = new Map(sources.projects.map(p => [p.id, p.name]));
+  const matches = collection.rows?.filter(app =>
+    [app.title, projectNames.get(app.projectId || "")].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const [history, setHistory] = useState<App>();
   const [selected, setSelected] = useState<OpenVersion>();
   const [busy, setBusy] = useState<string>();
@@ -617,7 +622,8 @@ export function LightAppsPage({ sources }: { sources: Sources }) {
   return (
     <CollectionLayout
       title={t("light.title")}
-      toolbar={
+      description={t("jump.appIntro")}
+      toolbar={<>
         <div ref={listHeading}>
           <Sections
             label={t("light.title")}
@@ -629,7 +635,8 @@ export function LightAppsPage({ sources }: { sources: Sources }) {
             ]}
           />
         </div>
-      }
+        <SearchInput label={t("jump.apps")} value={query} onChange={setQuery} />
+      </>}
     >
       {collection.error && (
         <ReadError error={collection.error} retry={collection.refresh} />
@@ -660,11 +667,14 @@ export function LightAppsPage({ sources }: { sources: Sources }) {
       {collection.rows?.length === 0 && (
         <EmptyState
           title={t(listed ? "light.emptyListed" : "light.emptyUnlisted")}
+          action={listed ? <LinkButton href="#chat">{t("jump.start")}</LinkButton> : undefined}
         />
       )}
-      {collection.rows && (
+      {!!collection.rows?.length && !matches?.length &&
+        <EmptyState title={t("jump.empty")} action={<Button onClick={() => setQuery("")}>{t("ui.clearFilters")}</Button>} />}
+      {matches && (
         <CardGrid>
-          {collection.rows.map((app) => (
+          {matches.map((app) => (
             <EntityCard
               key={app.id}
               title={app.title}

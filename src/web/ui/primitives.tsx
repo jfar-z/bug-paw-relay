@@ -556,7 +556,7 @@ export function Modal({
           e.currentTarget.querySelectorAll<HTMLElement>(
             'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
           ),
-        ).filter((element) => element.getClientRects().length > 0);
+        ).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
         const first = controls[0],
           last = controls.at(-1);
         if (!first) {

@@ -74,3 +74,11 @@ Use `FlowLayout` with the overview, stage title and detail, and whole-flow actio
 ## Environment monitoring
 
 Use `ResponsiveList` for collections that share column labels across records. Each row has a stable ID, cells in column order and optional full-width details. Mobile rows show labels alongside their values. `Utilization` displays a percentage or an unknown reading. `TrafficChart` takes the window start/end in Unix milliseconds and interval averages in B/s. Adjacent samples connect and missing time remains blank. The legend uses a solid receive line and dashed send line. `byteAmount` uses decimal units. The gallery includes a sample with a gap.
+
+## Workspace navigation and search
+
+The authenticated shell exposes Quick switch in the header and via Ctrl/Command + K. It searches the main pages, boards and active session titles. Project names qualify results where available. The read-only index is fetched on open. Arrow keys and Enter choose a result, Escape restores focus, and IME confirmation does not navigate. The component gallery includes an isolated example. On desktop, the list toggle frees space in both conversation views. Mobile retains the independent drawers.
+
+Use SearchInput for clearable filters. The clear action returns focus to the field. Matching session groups expand temporarily and keep manual expansion intact. The board catalog filters by project, board name and pending count. Jump to stage uses the same filtered lanes as the board and moves keyboard focus to the selected lane. Light Apps filters by title and source project.
+
+The server workspace uses ui/workspace.css for navigation, conversation, collection and sign-in layouts. Palette and illustration colors live in ui/tokens.css. The local console uses the shared tokens and controls without the server shell. Run the workspace browser test alongside the component screenshots when changing navigation.

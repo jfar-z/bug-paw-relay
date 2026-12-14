@@ -62,7 +62,7 @@
   white-space: nowrap;
   transform: none;
   -webkit-tap-highlight-color: transparent;
-  transition: background var(--ui-motion);
+  transition: background-color var(--ui-motion), border-color var(--ui-motion), box-shadow var(--ui-motion);
 }
 .ui-button.btn:hover:not(:disabled, .ui-button-primary) {
   background: var(--surface-soft);
@@ -71,6 +71,8 @@
   background: var(--primary-bg);
   color: var(--primary-text);
   border-color: var(--primary-bg);
+  font-weight: 600;
+  box-shadow: 0 2px 4px var(--ui-shadow-tone-5);
 }
 .ui-button.btn.ui-button-ghost {
   border-color: transparent;
@@ -228,6 +230,15 @@
 }
 .ui-search .ui-input {
   padding-left: 38px;
+  margin: 0;
+}
+.ui-search:has(button) .ui-input {
+  padding-right: var(--ui-control);
+}
+.ui-search .ui-button.btn {
+  position: absolute;
+  inset: 0 0 auto auto;
+  color: var(--secondary);
 }
 .ui-select {
   min-width: 0;

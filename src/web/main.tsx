@@ -63,6 +63,10 @@ import {
   Bot,
   MessagesSquare,
   PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ArrowRight,
+  LocateFixed,
   Columns3,
   PanelsTopLeft,
   Monitor,
@@ -106,6 +110,7 @@ import {
   permissions,
   StopIcon,
 } from "./ui/index.js";
+import { WorkspaceJump } from "./quick-jump.js";
 import { Sessions } from "./sessions.js";
 import { Editor, options } from "./editors.js";
 import { AgentsPage, EnvironmentsPage, SettingsLayout } from "./pages.js";
@@ -123,6 +128,7 @@ import "./ui/brand-layouts.css";
 import "./ui/avatar.css";
 import "./ui/ui.css";
 import "./ui/monitoring.css";
+import "./ui/workspace.css";
 import { LightAppsPage, LightPublications } from "./light-apps.js";
 import { UiShowcase } from "./ui/showcase.js";
 const nav = [
@@ -282,6 +288,24 @@ function App() {
     () => document.documentElement.dataset.theme || "bug",
   );
   const [drawer, setDrawer] = useState(false);
+  const [jump, setJump] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!auth?.authenticated) {
+      setJump(false);
+      return;
+    }
+    const shortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      // 不抢占终端、弹窗、抽屉与下拉菜单的键盘操作。
+      if (document.querySelector('dialog[open], [role="dialog"], .select-options, .ui-menu-popup:popover-open, .xterm:focus-within')) return;
+      event.preventDefault();
+      setJump(true);
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [auth?.authenticated]);
   // 横屏收起是布局状态，与竖屏模态导航抽屉独立。
   const [railCollapsed, setRailCollapsed] = useState(
     () => readAppearance("relay-rail-collapsed") === "true",
@@ -461,6 +485,7 @@ function App() {
     for (const key of Object.keys(revisions.current)) if (key.startsWith("[")) delete revisions.current[key];
     return pollVisible(refresh, 2000, ["focus", "pageshow", "online"]);
   }, [scope]);
+  const pendingItems = state.boards.reduce((count: number, b: {pendingCount: number}) => count + (b.pendingCount || 0), 0);
   const sessionProjects = orderedSessionProjects(
     state.projects,
     state.sessionProjectIds,
@@ -574,6 +599,7 @@ function App() {
         workbench={page === "workbench"}
         drawer={drawer}
         collapsed={railCollapsed}
+        data-focus={focused}
       >
         <div className="drawer-shade" onClick={() => setDrawer(false)} />
         <aside
@@ -587,7 +613,6 @@ function App() {
             <img src="/assets/bugpaw-avatar.png" alt="BugPaw" />
             <span>
               <b>BugPaw Relay</b>
-              <small>YOUR ENVIRONMENTS</small>
             </span>
           </a>
           <NavigationButton
@@ -610,16 +635,17 @@ function App() {
             <img src="/assets/bugpaw-avatar.png" alt="" />
             <span>
               <b>BugPaw Relay</b>
-              <small>YOUR ENVIRONMENTS</small>
             </span>
           </NavigationButton>
           <nav className="nav">
-            {nav.map((n) => (
+            {nav.map((n, i) => (
+              <React.Fragment key={n.id}>
+              {(i === 0 || n.id === "environments") && <small className="nav-group">{tr(i === 0 ? "jump.work" : "jump.manage")}</small>}
               <NavigationButton
                 selected={page === n.id}
                 kind="main"
-                key={n.id}
                 aria-label={n.name}
+                aria-description={n.id === "board" && pendingItems > 0 ? tr("jump.pendingCount", {count: pendingItems}) : undefined}
                 title={n.name}
 
                 aria-current={page === n.id ? "page" : undefined}
@@ -630,7 +656,10 @@ function App() {
               >
                 <n.icon aria-hidden="true" />
                 <span>{n.name}</span>
+                {n.id === "board" && pendingItems > 0 &&
+                  <small className="nav-pending" title={tr("jump.pendingCount", {count: pendingItems})}>{pendingItems}</small>}
               </NavigationButton>
+              </React.Fragment>
             ))}
           </nav>
           <div className="rail-bottom">
@@ -721,6 +750,16 @@ function App() {
               >
                 <Menu />
               </Button>
+              {(page === "workbench" || page === "chat") && (
+                <div className="focus-toggle">
+                  <Button shape="icon" variant="ghost" aria-pressed={focused}
+                    title={tr(focused ? "jump.expand" : "jump.focus")}
+                    aria-label={tr(focused ? "jump.expand" : "jump.focus")}
+                    onClick={() => setFocused(!focused)}>
+                    {focused ? <PanelLeftOpen /> : <PanelLeftClose />}
+                  </Button>
+                </div>
+              )}
               <span>BugPaw Relay</span>
               <span className="slash">/</span>
               <strong>
@@ -728,6 +767,13 @@ function App() {
                   ? tr("ui.title")
                   : nav.find((n) => n.id === page)?.name}
               </strong>
+            </div>
+            <div className="jump-trigger">
+              <Button variant="ghost" aria-haspopup="dialog" aria-label={tr("jump.title")}
+                aria-keyshortcuts="Control+k Meta+k" title={tr("jump.title")} onClick={() => setJump(true)}>
+                <Search /><span>{tr("jump.title")}</span>
+                <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
+              </Button>
             </div>
             <div className="top-right">
               <Badge>{packageInfo.version}</Badge>
@@ -910,6 +956,7 @@ function App() {
             </>}
           </div>
         </main>
+        {jump && <WorkspaceJump pages={nav} boards={state.boards} close={() => setJump(false)} />}
         {notice && (
           <div className="toast" role="status">
             {displayError(notice)}
@@ -1535,6 +1582,8 @@ function Boards({
     state.boards.find((b: any) => b.id === selected);
   const [search, setSearch] = useState("");
 
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [view, setView] = useState("items");
   const [flowNotice, setFlowNotice] = useState<UiFeedback>("");
   // 每个看板保留结果未知的复制操作，成功后才允许下一次复制。
@@ -1572,7 +1621,28 @@ function Boards({
       window.visualViewport?.removeEventListener("resize", update);
     };
   });
-  if (!selected && state.boards.length)
+  // 阶段菜单和泳道共用同一筛选结果，保留已删除阶段的历史工作项。
+  const lanes: {stage: any; items: any[]}[] = (board?.stages || []).map((stage: any) => ({stage, items: []}));
+  if (board && view === "items") {
+    const groups = new Map(lanes.map(lane => [lane.stage.id, lane]));
+    const query = search.trim().toLowerCase();
+    for (const item of state.items) {
+      if (item.boardId !== board.id || (!archived && item.archived)) continue;
+      let lane = groups.get(item.stageId) || groups.get("deleted-stage");
+      if (!lane) {
+        lane = {stage: {id: "deleted-stage", type: "deleted", name: tr("web.originalStageDeleted")}, items: []};
+        groups.set(lane.stage.id, lane);
+        lanes.push(lane);
+      }
+      if ([item.title, ...item.tags].join(" ").toLowerCase().includes(query))
+        lane.items.push(item);
+    }
+  }
+  if (!selected && state.boards.length) {
+    const projectNames = new Map(state.projects.map((p: any) => [p.id, p.name] as const));
+    const filtered = state.boards.filter((b: any) =>
+      (!pendingOnly || b.pendingCount > 0) &&
+      [b.name, projectNames.get(b.projectId)].join(" ").toLowerCase().includes(catalogQuery.trim().toLowerCase()));
     return (
       <Page>
         <PageHead
@@ -1584,13 +1654,22 @@ function Boards({
             {tr("web.newBoard")}
           </Button>
         </PageHead>
+        <Toolbar>
+          <SearchInput label={tr("jump.boards")} value={catalogQuery} onChange={setCatalogQuery} />
+          <Button variant={pendingOnly ? "primary" : "secondary"} aria-pressed={pendingOnly}
+            onClick={() => setPendingOnly(!pendingOnly)}>{tr("jump.pending")}</Button>
+        </Toolbar>
+        {!filtered.length && <Empty title={tr("jump.empty")}>
+          <Button onClick={() => { setCatalogQuery(""); setPendingOnly(false); }}>{tr("ui.clearFilters")}</Button>
+        </Empty>}
         <div className="board-catalog">
-          {state.boards.map((b: any) => {
+          {filtered.map((b: any) => {
             // 服务端汇总包含人工等待，排除归档与完成项，并按工作项去重。
             const attention = b.pendingCount;
             return (
               <SurfaceButton
                 kind="board"
+                data-pending={attention > 0}
 
                 key={b.id}
                 onClick={() => {
@@ -1624,6 +1703,7 @@ function Boards({
         </div>
       </Page>
     );
+  }
   return (
     <Page>
       {!board && (
@@ -1633,7 +1713,7 @@ function Boards({
             "web.moveRequirementsToCompletionWithClearStagesAndHandoff",
           )}
         >
-          <Button onClick={() => edit("boards")}>
+          <Button variant="primary" onClick={() => edit("boards")}>
             <Plus />
             {tr("web.newBoard")}
           </Button>
@@ -1652,7 +1732,8 @@ function Boards({
       )}
       {!board ? (
         <Empty title={tr(selected ? "web.thisBoardNoLongerExistsOrIsInaccessible" : "web.createYourFirstBoard")}>
-          {tr("web.registerAProjectOnTheSessionsPageThenConfigure")}
+          <p>{tr("web.registerAProjectOnTheSessionsPageThenConfigure")}</p>
+          <LinkButton href="#chat">{tr("jump.start")}<ArrowRight /></LinkButton>
         </Empty>
       ) : (
         <>
@@ -1735,6 +1816,17 @@ function Boards({
             <span className="sub">
               {state.projects.find((p: any) => p.id === board.projectId)?.name}
             </span>
+            {view === "items" && (
+              <ActionMenu label={tr("jump.lane")} icon={<LocateFixed aria-hidden="true" />}
+                items={lanes.map(({stage, items}, index) => ({
+                  label: tr("jump.stageCount", {stage: stageLabel(stage), count: items.length}),
+                  onSelect: () => {
+                    const lane = root.current?.children[index];
+                    lane?.scrollIntoView({block: "nearest", inline: "center"});
+                    lane?.querySelector<HTMLElement>(".column-items")?.focus({preventScroll: true});
+                  },
+                }))} />
+            )}
           </div>
           {flowNotice && (
             <p role="status" className="note">
@@ -1821,39 +1913,15 @@ function Boards({
                   {dragText("moving")}: {drag.item.title}
                 </DragPreview>
               )}
-              <BoardLayout columns={board.stages.length} ref={root}>
-                {[
-                  ...board.stages,
-                  ...(state.items.some(
-                    (i: any) =>
-                      i.boardId === board.id &&
-                      !board.stages.some((s: any) => s.id === i.stageId) &&
-                      (archived || !i.archived),
-                  )
-                    ? [
-                        {
-                          id: "deleted-stage",
-                          name: tr("web.originalStageDeleted"),
-                          type: "deleted",
-                        },
-                      ]
-                    : []),
-                ].map((stage: any) => {
-                  const items = state.items.filter(
-                    (i: any) =>
-                      i.boardId === board.id &&
-                      (stage.type === "deleted"
-                        ? !board.stages.some((s: any) => s.id === i.stageId)
-                        : i.stageId === stage.id) &&
-                      (archived || !i.archived) &&
-                      (i.title + " " + i.tags.join(" ")).includes(search),
-                  );
+              <BoardLayout columns={lanes.length} ref={root}>
+                {lanes.map(({ stage, items }) => {
                   return (
                     <section
                       className={
                         "column" +
                         (drag?.target === stage.id ? " drop-target" : "")
                       }
+                      data-stage={stage.type}
                       data-drop-stage={stage.id}
                       key={stage.id}
                     >
@@ -2328,6 +2396,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
   }, [search, archived]);
   const [actionError, setActionError] = useState<UiFeedback>("");
   const [sessions, setSessions] = useState<any[]>([]);
+  const filteredSessions = sessions.filter(w => w.title.toLowerCase().includes(search.trim().toLowerCase()));
   const [snapshot, setCurrent] = useState<any>(null);
   const current = snapshot?.id === selected ? snapshot : null;
   const sending = useRef(false);
@@ -2527,13 +2596,8 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
         label={tr("web.workbenchSessions")}
       >
         <div className="workbench-search-row">
-          <Input
-            variant="search"
-            aria-label={tr("web.searchWorkbenchSessions")}
-            placeholder={tr("web.searchSessionNames")}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          <SearchInput label={tr("web.searchWorkbenchSessions")} placeholder={tr("web.searchSessionNames")}
+            value={search} onChange={setSearch} />
           <Button
             icon={<MessageSquarePlus aria-hidden="true" />}
             onClick={() => {
@@ -2554,9 +2618,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
             {archived ? tr("web.backToRecentSessions") : tr("web.viewArchive")}
           </NavigationButton>
         </div>
-        {sessions
-          .filter((w) => w.title.includes(search))
-          .map((w) => (
+        {filteredSessions.map((w) => (
             <SessionCard
               key={w.id}
               title={w.title}
@@ -2586,16 +2648,15 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
               status={w.status}
             />
           ))}
-        {!sessions.filter((w) => w.title.includes(search)).length && (
+        {!filteredSessions.length && (
           <p className="note">
-            {archived
-              ? tr("web.noArchivedSessions")
-              : tr("web.noMatchingSessions")}
+            {search ? tr("web.noMatchingSessions") : archived
+              ? tr("web.noArchivedSessions") : tr("jump.new")}
           </p>
         )}
         {selecting && (
           <SessionBatch
-            visible={sessions.filter((w) => w.title.includes(search))}
+            visible={filteredSessions}
             selection={selection}
             setSelection={setSelection}
             archived={archived}
@@ -2857,9 +2918,15 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
         ) : (
           <div className="home-center workbench-welcome">
             <div className="hello">
-              <img src="/assets/bugpaw-mascot.png" alt="" />
-              <div>
-                <p className="eyebrow">YOUR DEVELOPMENT, CONNECTED</p>
+              <div className="vista" aria-hidden="true">
+                <svg viewBox="0 0 400 160" preserveAspectRatio="none">
+                  <path d="M0 160 Q60 145 110 94 T190 72 Q245 125 314 50 T440 75 V160Z" />
+                  <path d="M0 160 Q90 119 142 120 T282 84 Q360 53 400 92 V160Z" />
+                  <path d="M32 160 Q157 115 248 138 T410 102 V160Z" />
+                </svg>
+                <img src="/assets/bugpaw-mascot.png" alt="" />
+              </div>
+              <div className="greeting">
                 <h1>{tr("web.whatShallWeMoveForwardToday")}</h1>
                 <p>
                   {tr("web.exploreEnvironmentsPlanTasksOrLetAnAgentContinue")}
@@ -2875,7 +2942,11 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
                 <SurfaceButton
                   kind="suggestion"
                   key={t}
-                  onClick={() => setDraft(t)}
+                  onClick={() => {
+                    // 保留已写好的草稿，建议只预填，不直接发送。
+                    setDraft(value => value.trim() ? value + "\n" + t : t);
+                    composerInput.current?.focus();
+                  }}
                 >
                   {index === 0 ? (
                     <Monitor />
@@ -2885,9 +2956,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
                     <MessagesSquare />
                   )}
                   <strong>{t}</strong>
-                  <small>
-                    {tr("web.getRealInformationThroughPlatformTools")}
-                  </small>
+                  <ArrowUpRight aria-hidden="true" />
                 </SurfaceButton>
               ))}
             </div>
@@ -2921,7 +2990,7 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
                       <Columns3 />
                       {board.name}
                     </span>
-                    <small>{tr("web.board")}</small>
+                    <small>{board.pendingCount ? tr("jump.pendingCount",{count:board.pendingCount}) : tr("web.board")}</small>
                   </SurfaceButton>
                 ))}
               </div>
@@ -2931,7 +3000,8 @@ function WorkbenchPage({ state, models, selected, onError }: any) {
                 ? tr(
                     "web.writeOperationsFollowTheSelectedPermissionModeMissingKey",
                   )
-                : tr("web.addAWorkbenchModelAndApiKeyInSettings")}
+                : <>{tr("web.addAWorkbenchModelAndApiKeyInSettings")}{" "}
+                  <a href="#settings">{tr("jump.models")} →</a></>}
             </p>
           </div>
         )}

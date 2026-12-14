@@ -1639,8 +1639,12 @@ test("横屏一级导航收起与竖屏恢复", async ({ page }) => {
           route,
         );
         // 窄屏空态会自动打开会话抽屉，先正常关闭再继续切换一级菜单。
-        if (await page.locator(".session-list[role=dialog]").isVisible()) {
+        if (route === "chat" && width < 760) {
+          // 页面路由先变，列表要等索引返回后才会挂载。
+          const drawer = page.locator(".session-list[role=dialog]");
+          await expect(drawer).toBeVisible();
           await page.keyboard.press("Escape");
+          await expect(drawer).toBeHidden();
         }
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
         expect(
@@ -2171,12 +2175,13 @@ test("主导航本地记忆与存储异常", async ({ page, context }) => {
 /** 真实智能体选择列表在手机保留卡片宽度，滚动只发生在列表内。 */
 test("智能体手机卡片与工作台发送按钮尺寸", async ({ page, context }) => {
   const dir = mkdtempSync(join(tmpdir(), "relay-mobile-cards-"));
-  const { app, store } = await createApp({
+  const appOptions = {
     dataDir: dir,
-    publicUrl: "http://127.0.0.1:3180",
+    publicUrl: "http://127.0.0.1",
     webDir: resolve("dist/web"),
     secureCookie: false,
-  });
+  };
+  const { app, store } = await createApp(appOptions);
   const cookie = randomUUID();
   store.put("users", { username: "fixture" }, "owner");
   store.db
@@ -2204,6 +2209,7 @@ test("智能体手机卡片与工作台发送按钮尺寸", async ({ page, conte
     });
   await app.listen({ host: "127.0.0.1", port: 0 });
   const base = `http://127.0.0.1:${(app.server.address() as any).port}`;
+  appOptions.publicUrl = base;
   await context.addCookies([
     { name: "relay_session", value: cookie, url: base },
   ]);

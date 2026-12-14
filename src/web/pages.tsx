@@ -5,6 +5,7 @@ import { AgentOrderList } from "./agent-order.js";
 import { Badge } from "./ui/index.js";
 import {
   Page,
+  SearchInput,
   PageHeading,
   Dialog,
   NavigationButton,
@@ -17,7 +18,7 @@ import { feedback, caughtFeedback, type UiFeedback } from "./locale.js";
 import { t as tr, useLocale, currentLocale, displayError } from "./locale.js";
 import { ConnectorVersion } from "./connector-version.js";
 import { useEffect, useState, type ReactNode } from "react";
-import { Monitor, Plus, ArrowLeft, Folder, Pencil, Trash2 } from "lucide-react";
+import { KeyRound, Download, Palette, Bot, ScrollText, Monitor, Plus, ArrowLeft, Folder, Pencil, Trash2 } from "lucide-react";
 import {
   api,
   Button,
@@ -70,7 +71,7 @@ export function AgentsPage({ state, edit, confirm, onSaved, saveOrder }: any) {
     (a: any) =>
       (scope === "all" ||
         (scope === "system" ? !a.environmentId : !!a.environmentId)) &&
-      a.name.includes(query),
+      a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const agent = agents.find((a: any) => a.id === selected) || agents[0];
   const [saving, setSaving] = useState(false);
@@ -130,15 +131,8 @@ export function AgentsPage({ state, edit, confirm, onSaved, saveOrder }: any) {
             ))}
           </div>
           <div className="agent-search">
-            <Input
-              aria-label={tr("web.searchAgents")}
-              placeholder={tr("web.searchAgents")}
-              value={query}
-              onChange={(e) => {
-                const value = e.target.value;
-                change(() => setQuery(value));
-              }}
-            />
+            <SearchInput label={tr("web.searchAgents")} value={query}
+              onChange={value => change(() => setQuery(value))} />
           </div>
           {!sortable && <p className="agent-order-note">{tr("web.agentOrder.filtered")}</p>}
           <div role="status">{saving && tr("web.saving")}</div>
@@ -225,9 +219,9 @@ export function AgentsPage({ state, edit, confirm, onSaved, saveOrder }: any) {
                 : tr("web.defineYourFirstAgent")
             }
           >
-            {tr(
-              "web.configureDedicatedResponsibilitiesForCodingReviewOrValidation",
-            )}
+            {query || scope !== "all"
+              ? <Button onClick={() => change(() => { setScope("all"); setQuery(""); })}>{tr("ui.clearFilters")}</Button>
+              : tr("web.configureDedicatedResponsibilitiesForCodingReviewOrValidation")}
           </Empty>
         )}
       </div>
@@ -298,20 +292,24 @@ export function SettingsLayout({
     <SettingsFrame>
       <nav className="setting-nav" aria-label={tr("web.settingsCategories")}>
         {[
-          ["models", tr("web.workbenchModels")],
-          ["prompt", tr("web.workbenchInstructions")],
-          ["security", tr("web.accountAndSecurity")],
-          ["downloads", tr("web.downloadPackages")],
-          ["appearance", tr("web.appearanceAndApp")],
-        ].map(([id, label]) => (
+          {id: "models", label: tr("web.workbenchModels"), icon: Bot},
+          {id: "prompt", label: tr("web.workbenchInstructions"), icon: ScrollText},
+          {id: "security", label: tr("web.accountAndSecurity"), icon: KeyRound},
+          {id: "downloads", label: tr("web.downloadPackages"), icon: Download},
+          {id: "appearance", label: tr("web.appearanceAndApp"), icon: Palette},
+        ].map(({id, label, icon: Icon}) => (
           <NavigationButton
             selected={tab === id}
             kind="settings"
             key={id}
 
             aria-current={tab === id ? "page" : undefined}
-            onClick={() => setTab(id)}
+            onClick={(event) => {
+              setTab(id);
+              event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }}
           >
+            <Icon aria-hidden="true" />
             {label}
           </NavigationButton>
         ))}

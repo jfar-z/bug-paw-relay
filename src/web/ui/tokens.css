@@ -11,26 +11,26 @@
 :root[data-theme="light"] {
   --paw: #f5b4b6;
   color-scheme: light;
-  --eye: #587b3e;
+  --eye: #287459;
   --canvas: #f3f2ee;
-  --panel: #faf9f6;
+  --panel: #fbfcfb;
   --surface: #ffffff;
-  --surface-soft: #e9e8e3;
-  --surface-hover: #e1e2df;
+  --surface-soft: #e9efed;
+  --surface-hover: #e2ebe7;
   --text-primary: #252b33;
   --text-secondary: #626b76;
   --text-tertiary: #64707b;
-  --border: #d6d5cf;
+  --border: #d7dfdd;
   --border-strong: #c1c2bf;
-  --accent: #5f7088;
-  --accent-strong: #475970;
+  --accent: #207369;
+  --accent-strong: #155f57;
   --fg: var(--accent-strong);
-  --accent-soft: rgba(95, 112, 136, 0.12);
+  --accent-soft: #def1ec;
   --ok: var(--eye);
   --halo: color-mix(in srgb, var(--eye) 16%, transparent);
   --danger: #b45d5d;
   --focus: #587b3e;
-  --primary-bg: #43536a;
+  --primary-bg: #126358;
   --primary-text: #ffffff;
   --rail: #ecebe6;
   --backdrop: #e4e3de;
@@ -51,25 +51,25 @@
   color-scheme: dark;
   --eye: #a4c66d;
   --canvas: #151517;
-  --panel: #1c1c1f;
-  --surface: #24252a;
-  --surface-soft: #2c2d32;
-  --surface-hover: #34353a;
+  --panel: #1c2226;
+  --surface: #232b30;
+  --surface-soft: #2c383d;
+  --surface-hover: #354147;
   --text-primary: #f4f1ec;
   --text-secondary: #b7bac2;
   --text-tertiary: #888d98;
-  --border: #383940;
+  --border: #36434a;
   --border-strong: #4a4d56;
-  --accent: #5f6d8a;
-  --accent-strong: #94a4c4;
+  --accent: #66cdba;
+  --accent-strong: #97e9d4;
   --fg: var(--accent-strong);
-  --accent-soft: rgba(95, 109, 138, 0.18);
+  --accent-soft: #253f3d;
   --ok: var(--eye);
   --halo: color-mix(in srgb, var(--eye) 18%, transparent);
   --danger: #d77c78;
   --focus: #a4c66d;
-  --primary-bg: #5f6d8a;
-  --primary-text: #f7f5f1;
+  --primary-bg: #81dbc6;
+  --primary-text: #102e29;
   --rail: #18191b;
   --backdrop: #0f0f11;
   --shadow-soft: 0 18px 50px rgba(0, 0, 0, 0.28);
@@ -86,27 +86,27 @@
 }
 :root[data-theme="bug"] {
   color-scheme: light;
-  --eye: #587b3e;
+  --eye: #286650;
   --paw: #bd686d;
   --canvas: #e9dfd1;
-  --panel: #f5eee4;
-  --surface: #fffaf3;
-  --surface-soft: #ded0bc;
-  --surface-hover: #d4c2aa;
+  --panel: #fcf9f3;
+  --surface: #fffefa;
+  --surface-soft: #efece3;
+  --surface-hover: #eee7da;
   --text-primary: #30271f;
-  --text-secondary: #655545;
+  --text-secondary: #695f53;
   --text-tertiary: #705e4d;
-  --border: #c9b89f;
-  --border-strong: #9f876d;
-  --accent: #6e5948;
-  --accent-strong: #49392d;
+  --border: #dfd8cb;
+  --border-strong: #b9ae9f;
+  --accent: #32725f;
+  --accent-strong: #215746;
   --fg: var(--accent-strong);
-  --accent-soft: rgba(110, 89, 72, 0.14);
+  --accent-soft: #dfefe6;
   --ok: var(--eye);
   --halo: color-mix(in srgb, var(--eye) 16%, transparent);
   --danger: #bd686d;
   --focus: #587b3e;
-  --primary-bg: #34281f;
+  --primary-bg: #205b4b;
   --primary-text: #fff8ee;
   --rail: #34281f;
   --backdrop: #d9cbb9;
@@ -124,14 +124,14 @@
   --onprimary: var(--primary-text);
   --green: var(--ok);
   --pink: var(--paw);
-  --radius: 4px;
+  --radius: 12px;
 }
 
 /* 公共组件尺寸和状态唯一入口，业务页面不得覆盖。 */
 :root {
   --ui-space: 4px;
-  --ui-radius: 8px;
-  --ui-panel-radius: 12px;
+  --ui-radius: 10px;
+  --ui-panel-radius: 16px;
   --ui-control: 40px;
   --ui-icon: 18px;
   --ui-motion: 160ms;
@@ -145,8 +145,6 @@
   --ui-warning: #e6c282;
 }
 :root[data-theme="bug"] {
-  --ui-radius: 4px;
-  --ui-panel-radius: 6px;
   --ui-danger: #9a4248;
 }
 @media (max-width: 759px) {
@@ -158,7 +156,7 @@
 /* 导航对比度与透明阴影的共享语义令牌。 */
 :root {
   --ui-rail-text: #fff8ee;
-  --ui-rail-muted: #d4c2aa;
+  --ui-rail-muted: #e2d7c6;
   --ui-rail-hover: #49392d;
   --ui-shadow-tone-1: #0002;
   --ui-shadow-tone-2: #0003;
@@ -169,4 +167,29 @@
   --ui-shadow-tone-7: #00000008;
   --ui-shadow-tone-8: #00000004;
   --ui-shadow-tone-9: #0006;
+}
+
+/* 工作区与插画共享品牌色，正文层始终使用语义前景。 */
+:root {
+  --workspace: color-mix(in srgb, var(--canvas) 32%, var(--panel));
+  --sheet: var(--surface);
+  --lift: 0 2px 4px var(--ui-shadow-tone-8), 0 8px 26px var(--ui-shadow-tone-7);
+  --land: #95c0ac;
+  --sky: #e0f1ed;
+  --sun: #ffbc6f;
+  --night: #090f21;
+  --stars: #eff4ff;
+  --waypoint: #a75a28;
+}
+:root[data-theme="bug"] {
+  --land: #97b096;
+  --sky: #f6e6ca;
+  --workspace: #f7f4ed;
+}
+:root[data-theme="dark"] {
+  --workspace: #161b20;
+  --land: #4c857e;
+  --sky: #273f48;
+  --sun: #ffcc94;
+  --waypoint: #ffc891;
 }

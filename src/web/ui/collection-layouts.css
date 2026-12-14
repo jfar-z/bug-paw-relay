@@ -29,7 +29,7 @@
   color: var(--text);
   box-shadow: 0 1px 3px var(--ui-shadow-tone-5);
 }
-.agent-search input {
+.agent-search {
   width: 100%;
   margin: 16px 0;
 }

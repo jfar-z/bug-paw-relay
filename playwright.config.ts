@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: "test",
   testMatch: [
     "browser.spec.ts",
+    "workspace-browser.spec.ts",
     "i18n-browser.spec.ts",
     "board-pending-browser.spec.ts",
     "board-flow-browser.spec.ts",

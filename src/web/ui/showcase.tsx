@@ -1,4 +1,5 @@
 import {
+  QuickJump,
   Status,
   TrafficChart,
   Utilization,
@@ -94,6 +95,11 @@ export function UiShowcase() {
       }
       toolbar={
         <>
+          <Button onClick={() => setDialog("jump")}>{tr("jump.title")}</Button>
+          {dialog === "jump" && <QuickJump
+            choices={[{id:"example", name:title, icon:Monitor, detail:tr("web.environment")}]}
+            loading={false} onClose={() => setDialog("")} onSelect={() => setDialog("")}
+          />}
           <Checkbox checked={stress} onChange={setStress}>
             {tr("ui.stress")}
           </Checkbox>
@@ -499,7 +505,7 @@ export function UiShowcase() {
           </Panel>
         )}
       </div>
-      {dialog && (
+      {dialog && dialog !== "jump" && (
         <Dialog
           title={
             dialog === "detail"

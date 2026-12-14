@@ -6,7 +6,7 @@ import React, {
   useEffect,
   type ReactNode,
 } from "react";
-import { Search, ChevronDown, CircleAlert, Copy } from "lucide-react";
+import { Search, X, ChevronDown, CircleAlert, Copy } from "lucide-react";
 import type { Components, ExtraProps } from "react-markdown";
 import {
   Button as BaseButton,
@@ -261,19 +261,27 @@ export function Textarea({
 }
 /** 搜索保留名称，图标仅辅助识别。 */
 export function SearchInput(props: {
+  placeholder?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
 }) {
+  useLocale();
+  const field = useRef<HTMLInputElement>(null);
   return (
     <div className="ui-search">
       <Search aria-hidden="true" />
       <Input
         aria-label={props.label}
-        placeholder={props.label}
+        ref={field}
+        placeholder={props.placeholder || props.label}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
       />
+      {props.value && <Button variant="ghost" shape="icon" aria-label={t("jump.clear")}
+        title={t("jump.clear")} onClick={() => { props.onChange(""); field.current?.focus(); }}>
+        <X aria-hidden="true" />
+      </Button>}
     </div>
   );
 }
@@ -804,3 +812,63 @@ export * from "./controls.js";
 export * from "./layouts.js";
 export { CliBrandIcon } from "./cli-brand-icon.js";
 export { ResponsiveList, TrafficChart, Utilization, byteAmount } from "./monitoring.js";
+
+/** 统一的可搜索跳转弹窗。焦点留在输入框，输入法选词时不执行跳转。 */
+export function QuickJump({ choices, loading, feedback, onClose, onSelect }: {
+  choices: { id: string; name: string; icon: React.ElementType; detail?: string }[];
+  loading: boolean;
+  feedback?: ReactNode;
+  onClose: () => void;
+  onSelect: (id: string) => void;
+}) {
+  useLocale();
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState("");
+  const listId = useId();
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  const matches = choices.filter(item => {
+    const text = [item.name, item.detail].join(" ").toLowerCase();
+    return terms.every(term => text.includes(term));
+  });
+  const current = Math.max(0, matches.findIndex(row => row.id === selected));
+  const activeId = matches[current] ? listId + "-" + current : undefined;
+  useLayoutEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({block:"nearest"});
+  }, [activeId, query]);
+  return (
+    <Dialog title={t("jump.title")} onClose={onClose} closeOnBackdrop>
+      <div className="ui-jump">
+        <Input data-initial-focus role="combobox" aria-expanded="true" aria-controls={listId}
+          aria-activedescendant={activeId} autoComplete="off"
+          aria-label={t("jump.search")} placeholder={t("jump.search")}
+          value={query} onChange={event => { setQuery(event.target.value); setSelected(""); }}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing || !matches.length) return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onSelect(matches[current].id);
+            } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              const offset = event.key === "ArrowDown" ? 1 : -1;
+              setSelected(matches[(current + offset + matches.length) % matches.length].id);
+            }
+          }} />
+        {feedback}
+        <div id={listId} role="listbox" aria-label={t("jump.title")}>
+          {matches.map(({id, name, icon: Icon, detail}, index) =>
+            <button key={id} type="button" role="option" tabIndex={-1}
+              id={listId + "-" + index} aria-selected={current === index}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => onSelect(id)}>
+              <Icon aria-hidden="true" />
+              <span>{name}</span>
+              {detail && <small>{detail}</small>}
+            </button>
+          )}
+        </div>
+        {loading ? <p role="status">{t("web.loading")}</p> :
+          !matches.length && <p role="status">{t("jump.empty")}</p>}
+      </div>
+    </Dialog>
+  );
+}
